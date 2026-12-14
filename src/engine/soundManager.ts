@@ -1,5 +1,33 @@
 // src/engine/soundManager.ts
 
+// ── 背景音乐 ──
+// 旧版是两台 50Hz 正弦振荡器满幅叠加（峰值约 0.56）加 0.4Hz 拍频的
+// 次低音嗡鸣：笔记本喇叭放不出 50Hz 只会震，耳机里则是压耳的嗡嗡声，
+// 听久了非常闹心。新版换成真正的环境音乐：慢速和弦垫（Am–F–C–G，
+// 每和弦 8 秒交叉淡化）+ 稀疏的五声音阶水滴音带回声 + 很轻的海浪声，
+// 整体音量压到旧版的约 1/7，垫在音效下面。
+export const BGM_CHORDS: number[][] = [
+  [110.0, 164.81, 261.63], // Am: A2 E3 C4
+  [87.31, 130.81, 220.0], // F:  F2 C3 A3
+  [130.81, 196.0, 329.63], // C:  C3 G3 E4
+  [98.0, 146.83, 246.94], // G:  G2 D3 B3
+];
+export const BGM_CHORD_SECONDS = 8;
+
+// A 小调五声音阶，和上面的和弦进行同调，怎么落都不刺耳
+export const BGM_MELODY_SCALE = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
+
+// 旋律在音阶上随机游走：以走一格为主，偶尔跳两格，碰到边界反弹回来，
+// 这样旋律不重复、也不乱跳。rand 为 [0,1) 的随机数，纯函数方便测试。
+export function nextMelodyIndex(prev: number, rand: number): number {
+  const step = rand < 0.15 ? -2 : rand < 0.45 ? -1 : rand < 0.55 ? 0 : rand < 0.85 ? 1 : 2;
+  const last = BGM_MELODY_SCALE.length - 1;
+  let idx = prev + step;
+  if (idx < 0) idx = -idx;
+  if (idx > last) idx = 2 * last - idx;
+  return Math.max(0, Math.min(last, idx));
+}
+
 class SoundManagerClass {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -7,11 +35,14 @@ class SoundManagerClass {
   private sfxGain: GainNode | null = null;
   private dashGain: GainNode | null = null;
 
-  // Background hum sources
-  private oscillatorLow1: OscillatorNode | null = null;
-  private oscillatorLow2: OscillatorNode | null = null;
-  private bgmFilter: BiquadFilterNode | null = null;
-  private bgmLfo: OscillatorNode | null = null;
+  // Background music state (chord pad + sparse melody scheduler)
+  private padFilter: BiquadFilterNode | null = null;
+  private melodyDelaySend: GainNode | null = null;
+  private bgmTimer: ReturnType<typeof setInterval> | null = null;
+  private chordIndex = 0;
+  private nextChordAt = 0;
+  private melodyIndex = 2;
+  private nextMelodyAt = 0;
 
   // Dash rumble noise source
   private dashNoiseSource: AudioBufferSourceNode | null = null;
@@ -109,70 +140,145 @@ class SoundManagerClass {
     }
   }
 
-  // Deep sea ambient BGM synthesis (55Hz hum + sweeping bandpass white noise filter)
+  // Deep sea ambient BGM: slow chord pad + sparse pentatonic plucks + soft waves.
+  // Replaces the old twin 50Hz full-amplitude drone (peak ~0.56 with 0.4Hz
+  // beating), which rattled laptop speakers and throbbed in headphones.
   private setupAmbientBgm() {
     if (!this.ctx || !this.bgmGain) return;
+    const now = this.ctx.currentTime;
 
-    // 1. Two low-frequency detuned detuned oscillators for heavy, beating ocean hum
-    this.oscillatorLow1 = this.ctx.createOscillator();
-    this.oscillatorLow1.type = 'sine';
-    this.oscillatorLow1.frequency.setValueAtTime(50, this.ctx.currentTime); // G0 note
+    // Pad bus: gentle lowpass keeps the chords warm and underwater
+    this.padFilter = this.ctx.createBiquadFilter();
+    this.padFilter.type = 'lowpass';
+    this.padFilter.frequency.setValueAtTime(900, now);
+    this.padFilter.connect(this.bgmGain);
 
-    this.oscillatorLow2 = this.ctx.createOscillator();
-    this.oscillatorLow2.type = 'sine';
-    this.oscillatorLow2.frequency.setValueAtTime(50.4, this.ctx.currentTime); // detune slightly for beating waves
+    // Melody echo: feedback delay with a lowpass in the loop, so repeats
+    // get darker like sound travelling through water
+    const delay = this.ctx.createDelay(1.0);
+    delay.delayTime.setValueAtTime(0.42, now);
+    const feedback = this.ctx.createGain();
+    feedback.gain.setValueAtTime(0.35, now);
+    const feedbackFilter = this.ctx.createBiquadFilter();
+    feedbackFilter.type = 'lowpass';
+    feedbackFilter.frequency.setValueAtTime(1200, now);
+    const wet = this.ctx.createGain();
+    wet.gain.setValueAtTime(0.5, now);
+    this.melodyDelaySend = this.ctx.createGain();
+    this.melodyDelaySend.gain.setValueAtTime(1, now);
+    this.melodyDelaySend.connect(delay);
+    delay.connect(feedbackFilter);
+    feedbackFilter.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(wet);
+    wet.connect(this.bgmGain);
 
-    // Lowpass filter for hum to keep it warm and sub-bass only
-    const humFilter = this.ctx.createBiquadFilter();
-    humFilter.type = 'lowpass';
-    humFilter.frequency.setValueAtTime(70, this.ctx.currentTime);
-
-    this.oscillatorLow1.connect(humFilter);
-    this.oscillatorLow2.connect(humFilter);
-    humFilter.connect(this.bgmGain);
-
-    // 2. Slow ocean waves wash (filtered noise)
+    // Soft ocean wash: lowpassed noise whose volume slowly swells and
+    // recedes. Much quieter and lower than the old 180Hz bandpass hiss.
     const noiseBuffer = this.createNoiseBuffer();
     if (noiseBuffer) {
       const waveSource = this.ctx.createBufferSource();
       waveSource.buffer = noiseBuffer;
       waveSource.loop = true;
-
-      // Bandpass filter for ambient waves
-      this.bgmFilter = this.ctx.createBiquadFilter();
-      this.bgmFilter.type = 'bandpass';
-      this.bgmFilter.frequency.setValueAtTime(180, this.ctx.currentTime);
-      this.bgmFilter.Q.setValueAtTime(1.0, this.ctx.currentTime);
-
-      // Wave hum gain node
+      const waveFilter = this.ctx.createBiquadFilter();
+      waveFilter.type = 'lowpass';
+      waveFilter.frequency.setValueAtTime(420, now);
       const waveGain = this.ctx.createGain();
-      waveGain.gain.setValueAtTime(0.08, this.ctx.currentTime); // very soft wave noise
-
-      // LFO to slowly sweep filter frequency (simulating rolling waves)
-      this.bgmLfo = this.ctx.createOscillator();
-      this.bgmLfo.type = 'sine';
-      this.bgmLfo.frequency.setValueAtTime(0.08, this.ctx.currentTime); // very slow: 12 seconds per wash
-
-      const lfoGain = this.ctx.createGain();
-      lfoGain.gain.setValueAtTime(60, this.ctx.currentTime); // sweep filter frequency by +/- 60Hz
-
-      this.bgmLfo.connect(lfoGain);
-      lfoGain.connect(this.bgmFilter.frequency); // modulate bandpass frequency
-
-      waveSource.connect(this.bgmFilter);
-      this.bgmFilter.connect(waveGain);
+      waveGain.gain.setValueAtTime(0.04, now);
+      const swell = this.ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(0.06, now); // ~16s per swell
+      const swellDepth = this.ctx.createGain();
+      swellDepth.gain.setValueAtTime(0.025, now);
+      swell.connect(swellDepth);
+      swellDepth.connect(waveGain.gain);
+      waveSource.connect(waveFilter);
+      waveFilter.connect(waveGain);
       waveGain.connect(this.bgmGain);
-
       try {
         waveSource.start(0);
-        this.bgmLfo.start(0);
+        swell.start(0);
       } catch { /* intentional: AudioContext may already be closed */ }
     }
 
-    try {
-      this.oscillatorLow1.start(0);
-      this.oscillatorLow2.start(0);
-    } catch { /* intentional: AudioContext may already be closed */ }
+    // Scheduler: keep one chord scheduled ahead, drop in a melody note
+    // every few seconds. Runs on a timer but schedules against
+    // ctx.currentTime, and skips while the context is suspended
+    // (autoplay policy) so nothing piles up in the past.
+    this.nextChordAt = now + 0.1;
+    this.nextMelodyAt = now + 3;
+    if (!this.bgmTimer) {
+      this.bgmTimer = setInterval(() => this.bgmTick(), 1000);
+    }
+    this.bgmTick();
+  }
+
+  private bgmTick() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    // Fell behind (tab hidden, timers throttled): restart from now
+    // instead of burst-scheduling every missed chord.
+    if (this.nextChordAt < now - 1) {
+      this.nextChordAt = now + 0.05;
+      this.nextMelodyAt = Math.max(this.nextMelodyAt, now + 2);
+    }
+    while (this.nextChordAt < now + BGM_CHORD_SECONDS + 4) {
+      this.scheduleChord(BGM_CHORDS[this.chordIndex], this.nextChordAt);
+      this.chordIndex = (this.chordIndex + 1) % BGM_CHORDS.length;
+      this.nextChordAt += BGM_CHORD_SECONDS;
+    }
+    if (now >= this.nextMelodyAt) {
+      if (Math.random() < 0.75) this.playMelodyNote(now + 0.05);
+      this.nextMelodyAt = now + 2.8 + Math.random() * 4.2;
+    }
+  }
+
+  // One chord of the pad: each note is a warm triangle plus a quiet
+  // octave-up sine shimmer, swelling in and out over ~11s so consecutive
+  // chords crossfade instead of switching.
+  private scheduleChord(freqs: number[], startAt: number) {
+    if (!this.ctx || !this.padFilter) return;
+    const dur = BGM_CHORD_SECONDS + 3.5;
+    for (const freq of freqs) {
+      const voices: Array<[OscillatorType, number, number]> = [
+        ['triangle', freq, 0.09],
+        ['sine', freq * 2, 0.022],
+      ];
+      for (const [type, f, peak] of voices) {
+        const osc = this.ctx.createOscillator();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f, startAt);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, startAt);
+        gain.gain.linearRampToValueAtTime(peak, startAt + 3.5);
+        gain.gain.setValueAtTime(peak, startAt + dur - 3.5);
+        gain.gain.linearRampToValueAtTime(0, startAt + dur);
+        osc.connect(gain);
+        gain.connect(this.padFilter);
+        osc.start(startAt);
+        osc.stop(startAt + dur + 0.1);
+      }
+    }
+  }
+
+  // A single soft "water drop" note from the pentatonic scale, sent to
+  // both the dry bus and the echo.
+  private playMelodyNote(at: number) {
+    if (!this.ctx || !this.bgmGain || !this.melodyDelaySend) return;
+    this.melodyIndex = nextMelodyIndex(this.melodyIndex, Math.random());
+    const freq = BGM_MELODY_SCALE[this.melodyIndex];
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, at);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.16, at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 2.2);
+    osc.connect(gain);
+    gain.connect(this.bgmGain);
+    gain.connect(this.melodyDelaySend);
+    osc.start(at);
+    osc.stop(at + 2.3);
   }
 
   // --- Sound Effects Synthesis ---
