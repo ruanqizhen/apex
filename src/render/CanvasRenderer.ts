@@ -2,11 +2,12 @@
 
 import { GameStore } from '../engine/store';
 import { drawBackground } from './drawBackground';
-import { drawEntity } from './drawEntity';
+import { drawEntity, squidStealthAlpha } from './drawEntity';
 import { drawParticles } from './drawParticles';
 import { AIEntity, EntityType, OceanCurrent, Player } from '../engine/types';
 import { GAME_CONFIG } from '../config/gameConfig';
 
+let canvasEl: HTMLCanvasElement | null = null;
 let canvasCtx: CanvasRenderingContext2D | null = null;
 let fps = 0;
 let lastFpsUpdate = 0;
@@ -20,6 +21,7 @@ const isDebugOverlayEnabled =
 
 export const CanvasRenderer = {
   init(canvas: HTMLCanvasElement) {
+    canvasEl = canvas;
     canvasCtx = canvas.getContext('2d');
   },
 
@@ -27,6 +29,16 @@ export const CanvasRenderer = {
     if (!canvasCtx) return;
     const ctx = canvasCtx;
     const { canvasWidth, canvasHeight, camera, player, entities, particles, logicalClockMs } = state;
+
+    // DPR：canvas backing store 可能按 devicePixelRatio 放大（App 负责尺寸），
+    // state.canvasWidth 仍是 CSS 像素。推导 dpr 后把变换设到 CSS 像素坐标系，
+    // 后面所有绘制（清屏、全屏特效、相机变换）都按 CSS 像素写；
+    // dpr=1 时 setTransform 是恒等变换，行为与之前完全一致。
+    const dpr =
+      canvasEl && canvasWidth > 0 && canvasEl.width > 0
+        ? canvasEl.width / canvasWidth
+        : 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isFrenzy = player.frenzyUntil !== null && player.frenzyUntil > logicalClockMs;
     const isKillCam = state.killCamUntil !== null && state.killCamUntil > logicalClockMs;
@@ -47,11 +59,21 @@ export const CanvasRenderer = {
     // 绘制深海涌流可视化
     this.renderCurrentsWorld(ctx, state.currents, logicalClockMs, camera.scale);
 
-    // 绘制普通 AI 生态实体
+    // 绘制普通 AI 生态实体（视口裁剪：实体上限约 148、生成范围是视口
+    // 对角线 1.0-2.5 倍，多数在屏外，之前无条件全量精绘）
+    const viewHalfW = canvasWidth / 2 / camera.scale;
+    const viewHalfH = canvasHeight / 2 / camera.scale;
     entities.forEach((entity) => {
-      if (entity.isAlive) {
-        drawEntity(ctx, entity, state);
+      if (!entity.isAlive) return;
+      // 身体+尾巴最远伸到约 2.5 个半径，留 3 倍余量
+      const margin = entity.radius * 3;
+      if (
+        Math.abs(entity.position.x - camera.position.x) > viewHalfW + margin ||
+        Math.abs(entity.position.y - camera.position.y) > viewHalfH + margin
+      ) {
+        return;
       }
+      drawEntity(ctx, entity, state);
     });
 
     // 绘制玩家自己
@@ -62,8 +84,12 @@ export const CanvasRenderer = {
     // 绘制爆发与拖尾粒子 (传入玩家坐标、朝向、半径用于吞噬物理吸入动画)
     drawParticles(ctx, particles, logicalClockMs, player.position, player.facing, player.radius);
 
-    // 可吃 / 致命 / 吃不动轮廓：仍在相机变换内，用世界坐标画，线宽除以缩放保持屏上等粗
-    this.renderThreatRings(ctx, state);
+    // 可吃 / 致命 / 吃不动轮廓：仍在相机变换内，用世界坐标画，线宽除以缩放保持屏上等粗。
+    // 死亡过场跳过威胁圈/危险箭头/小地图：相机已聚焦杀手，位置口径对不上，
+    // 且过场里这些 UI 层只会分散注意力。
+    if (state.status !== 'death_animation') {
+      this.renderThreatRings(ctx, state);
+    }
 
     ctx.restore();
 
@@ -123,8 +149,10 @@ export const CanvasRenderer = {
       ctx.restore();
     }
 
-    // 危险预警指示器
-    this.renderDangerIndicators(ctx, state);
+    // 危险预警指示器（死亡过场跳过，理由同威胁圈）
+    if (state.status !== 'death_animation') {
+      this.renderDangerIndicators(ctx, state);
+    }
 
     // 3. 绘制 Debug Overlay：仅调试模式展示，避免移动端遮挡操作与视野，
     // 也避免正式版玩家看到 FPS/AI 数量等内部信息。
@@ -132,8 +160,10 @@ export const CanvasRenderer = {
       this.renderDebugOverlay(ctx, state);
     }
 
-    // 4. 迷你地图
-    this.renderMinimap(ctx, state);
+    // 4. 迷你地图（死亡过场跳过）
+    if (state.status !== 'death_animation') {
+      this.renderMinimap(ctx, state);
+    }
   },
 
   // 深海涌流世界坐标绘制（在相机变换内调用）
@@ -227,6 +257,9 @@ export const CanvasRenderer = {
       }
 
       ctx.save();
+      // 乌贼隐形时轮廓同步变淡，不再全亮出卖位置
+      const stealth = squidStealthAlpha(entity, player);
+      if (stealth !== null) ctx.globalAlpha = stealth;
       ctx.lineWidth = 1.5 / camera.scale;
       if (threat === 'edible') {
         ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
@@ -256,6 +289,12 @@ export const CanvasRenderer = {
 
     entities.forEach((entity) => {
       if (!entity.isAlive || entity.type !== EntityType.Predator) return;
+      // 只对真正致命的掠食者预警：玩家长大后可吃的掠食者之前同时有
+      // 绿色可吃圈和红色危险箭头/泛红，自相矛盾
+      if (this.classifyThreat(entity, player) !== 'lethal') return;
+      // 乌贼完全隐形时不预警（标记会出卖隐形机制）
+      const stealth = squidStealthAlpha(entity, player);
+      if (stealth !== null && stealth <= 0.1) return;
 
       const dx = entity.position.x - player.position.x;
       const dy = entity.position.y - player.position.y;
@@ -283,7 +322,8 @@ export const CanvasRenderer = {
 
       // 距离越近箭头越大越亮
       const closeness = 1.0 - Math.min(1.0, dist / (viewportDiagonal * 0.7));
-      const arrowAlpha = 0.3 + closeness * 0.6;
+      // 半隐形乌贼的箭头同步变淡
+      const arrowAlpha = (0.3 + closeness * 0.6) * (stealth ?? 1);
       const arrowSize = 8 + closeness * 12;
 
       // 绘制红色三角形箭头
@@ -316,7 +356,7 @@ export const CanvasRenderer = {
       if (dist < viewportDiagonal * 0.35) {
         const dangerIntensity = 1.0 - dist / (viewportDiagonal * 0.35);
         const pulse = 0.5 + 0.5 * Math.sin(logicalClockMs * 0.008);
-        const edgeAlpha = dangerIntensity * pulse * 0.25;
+        const edgeAlpha = dangerIntensity * pulse * 0.25 * (stealth ?? 1);
 
         ctx.save();
         // 沿掠食者方向在对应屏幕边绘制红色渐变
@@ -412,6 +452,9 @@ export const CanvasRenderer = {
         if (entity.type === EntityType.Predator) {
           ctx.fillStyle = color;
           ctx.save();
+          // 乌贼隐形时小地图标记同步变淡，不再全亮红三角出卖位置
+          const stealth = squidStealthAlpha(entity, player);
+          if (stealth !== null) ctx.globalAlpha = stealth;
           ctx.translate(relX, relY);
           ctx.rotate(entity.facing);
           ctx.beginPath();
@@ -468,11 +511,12 @@ export const CanvasRenderer = {
     ctx.stroke();
     ctx.restore();
 
-    // 图例：只在游玩相关状态下画，避免开始屏角落多一行说明
-    // 注：paused 状态由暂停 PR 引入，本分支基于 main 时它还不存在，
-    // 暂停时菜单遮罩本身已说明状态，这里不单独列出它。
+    // 图例：只在游玩相关状态下画，避免开始屏角落多一行说明。
+    // paused 时小地图照常绘制，图例也一并显示（之前漏了 paused，
+    // 暂停时只有地图没有图例）。
     if (
       state.status === 'playing' ||
+      state.status === 'paused' ||
       state.status === 'paused_evolution' ||
       state.status === 'upgrade_animation'
     ) {

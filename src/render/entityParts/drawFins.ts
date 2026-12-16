@@ -2,7 +2,7 @@ import { FishSpecies } from '../fishSpecies';
 import { hexToRgba } from './colorUtils';
 
 // 鳍膜渐变：鳍根实色、鳍尖半透明，之前整片鳍是平色塑料片。
-// finColor 可能是 hex 或 rgba；rgba 时 hexToRgba 原样返回，渐变退化为透明度渐变，仍可用。
+// finColor 可能是 hex 或 rgba；hexToRgba 对两者都应用 finAlpha（rgba 时相乘）。
 function finGradient(
   ctx: CanvasRenderingContext2D, fromX: number, toX: number,
   finColor: string, finAlpha: number
@@ -316,7 +316,7 @@ export function drawPectoralFins(
   ctx.quadraticCurveTo(-finSize * 0.7, -finSize * 0.1, 0, 0);
   ctx.fill();
   ctx.strokeStyle = lvl >= 6 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.10)';
-  ctx.lineWidth = 0.9;
+  ctx.lineWidth = Math.max(0.5, radius * 0.025);
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(-finSize * 0.85, -finSize * 0.45);
   ctx.moveTo(0, 0); ctx.lineTo(-finSize * 0.75, -finSize * 0.22);
@@ -334,7 +334,7 @@ export function drawPectoralFins(
   ctx.quadraticCurveTo(-finSize * 0.7, finSize * 0.1, 0, 0);
   ctx.fill();
   ctx.strokeStyle = lvl >= 6 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.10)';
-  ctx.lineWidth = 0.9;
+  ctx.lineWidth = Math.max(0.5, radius * 0.025);
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(-finSize * 0.85, finSize * 0.45);
   ctx.moveTo(0, 0); ctx.lineTo(-finSize * 0.75, finSize * 0.22);

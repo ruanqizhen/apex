@@ -15,8 +15,8 @@ export type BodyShape = 'fusiform' | 'flat' | 'round' | 'elongated' | 'jellyfish
 // ── 品种定义接口 ──
 export interface FishSpecies {
   name: string;
-  // 身体
-  bodyShape: BodyShape;
+  // 身体（仅浮游生物渲染按此分形态，鱼类标准管线不读，故可选）
+  bodyShape?: BodyShape;
   bodyAspect: number;         // 横纵比 (>1 = 更长更扁, <1 = 更高更圆)
   bodyColor: string;          // 主色
   bellyColor: string;         // 腹部色
@@ -39,13 +39,12 @@ export interface FishSpecies {
   swimFrequency: number;      // 摆尾频率倍率
   swimAmplitude: number;      // 摆尾振幅倍率
   bodyWaveAmplitude: number;  // 身体S波振幅
-  // 发光效果
+  // 发光效果（辉光颜色，shadowColor 用）
   glowColor: string;
-  glowIntensity: number;      // 0-1
 }
 
 // ══════════════════════════════════════════════
-//  Plankton 浮游生物品种 (3种)
+//  Plankton 浮游生物品种 (7种)
 // ══════════════════════════════════════════════
 const PLANKTON_SPECIES: FishSpecies[] = [
   {
@@ -71,7 +70,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.3,
     bodyWaveAmplitude: 0.02,
     glowColor: 'rgba(140, 220, 255, 0.6)',
-    glowIntensity: 0.7,
   },
   {
     // 磷虾形态
@@ -96,7 +94,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.15,
     bodyWaveAmplitude: 0.01,
     glowColor: 'rgba(255, 180, 100, 0.5)',
-    glowIntensity: 0.5,
   },
   {
     // 发光藻类形态
@@ -121,7 +118,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.2,
     bodyWaveAmplitude: 0.03,
     glowColor: 'rgba(143, 227, 176, 0.6)',
-    glowIntensity: 0.8,
   },
   {
     // 草履虫 (单细胞动物)
@@ -146,7 +142,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.1,
     bodyWaveAmplitude: 0.02,
     glowColor: 'rgba(59, 130, 246, 0.25)',
-    glowIntensity: 0.4,
   },
   {
     // 变形虫 (单细胞动物)
@@ -171,7 +166,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.2,
     bodyWaveAmplitude: 0.03,
     glowColor: 'rgba(244, 63, 94, 0.35)',
-    glowIntensity: 0.5,
   },
   {
     // 针状硅藻 (微型藻类)
@@ -196,7 +190,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.05,
     bodyWaveAmplitude: 0.005,
     glowColor: 'rgba(245, 158, 11, 0.3)',
-    glowIntensity: 0.35,
   },
   {
     // 星状绿藻 (微型藻类)
@@ -221,7 +214,6 @@ const PLANKTON_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.15,
     bodyWaveAmplitude: 0.015,
     glowColor: 'rgba(34, 197, 94, 0.35)',
-    glowIntensity: 0.45,
   },
 ];
 
@@ -232,7 +224,6 @@ const PREY_SPECIES: FishSpecies[] = [
   {
     // 小丑鱼
     name: '小丑鱼',
-    bodyShape: 'round',
     bodyAspect: 1.3,
     bodyColor: '#ff7f32',
     bellyColor: '#ffaa66',
@@ -252,12 +243,10 @@ const PREY_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.8,
     bodyWaveAmplitude: 0.04,
     glowColor: 'rgba(255, 140, 60, 0.35)',
-    glowIntensity: 0.3,
   },
   {
     // 蓝唐王
     name: '蓝唐王鱼',
-    bodyShape: 'flat',
     bodyAspect: 1.1,
     bodyColor: '#2878d0',
     bellyColor: '#5ca0e8',
@@ -277,12 +266,10 @@ const PREY_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.7,
     bodyWaveAmplitude: 0.035,
     glowColor: 'rgba(40, 120, 208, 0.35)',
-    glowIntensity: 0.3,
   },
   {
     // 神仙鱼
     name: '神仙鱼',
-    bodyShape: 'flat',
     bodyAspect: 0.8,
     bodyColor: '#d4a0e8',
     bellyColor: '#e8c8f0',
@@ -302,12 +289,10 @@ const PREY_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.5,
     bodyWaveAmplitude: 0.025,
     glowColor: 'rgba(200, 160, 232, 0.35)',
-    glowIntensity: 0.25,
   },
   {
     // 霓虹灯鱼
     name: '霓虹灯鱼',
-    bodyShape: 'fusiform',
     bodyAspect: 1.8,
     bodyColor: '#22ccaa',
     bellyColor: '#44eebb',
@@ -327,12 +312,10 @@ const PREY_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.6,
     bodyWaveAmplitude: 0.05,
     glowColor: 'rgba(34, 204, 170, 0.45)',
-    glowIntensity: 0.5,
   },
   {
     // 斑马鱼
     name: '斑马鱼',
-    bodyShape: 'fusiform',
     bodyAspect: 1.6,
     bodyColor: '#4488cc',
     bellyColor: '#88bbdd',
@@ -352,7 +335,6 @@ const PREY_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.75,
     bodyWaveAmplitude: 0.045,
     glowColor: 'rgba(68, 136, 204, 0.3)',
-    glowIntensity: 0.2,
   },
 ];
 
@@ -363,7 +345,6 @@ const COMPETITOR_SPECIES: FishSpecies[] = [
   {
     // 鲈鱼
     name: '鲈鱼',
-    bodyShape: 'fusiform',
     bodyAspect: 1.5,
     bodyColor: '#7b8fa8',
     bellyColor: '#b0c4d8',
@@ -383,12 +364,10 @@ const COMPETITOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.85,
     bodyWaveAmplitude: 0.04,
     glowColor: 'rgba(123, 143, 168, 0.35)',
-    glowIntensity: 0.2,
   },
   {
     // 鲷鱼
     name: '鲷鱼',
-    bodyShape: 'round',
     bodyAspect: 1.2,
     bodyColor: '#e05888',
     bellyColor: '#f088aa',
@@ -408,12 +387,10 @@ const COMPETITOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.7,
     bodyWaveAmplitude: 0.035,
     glowColor: 'rgba(224, 88, 136, 0.35)',
-    glowIntensity: 0.25,
   },
   {
     // 石斑鱼
     name: '石斑鱼',
-    bodyShape: 'round',
     bodyAspect: 1.3,
     bodyColor: '#8b6848',
     bellyColor: '#c8a878',
@@ -433,12 +410,10 @@ const COMPETITOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.6,
     bodyWaveAmplitude: 0.03,
     glowColor: 'rgba(139, 104, 72, 0.3)',
-    glowIntensity: 0.15,
   },
   {
     // 梭鱼
     name: '梭鱼',
-    bodyShape: 'elongated',
     bodyAspect: 2.0,
     bodyColor: '#607888',
     bellyColor: '#a0b8c8',
@@ -458,18 +433,16 @@ const COMPETITOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.9,
     bodyWaveAmplitude: 0.05,
     glowColor: 'rgba(96, 120, 136, 0.3)',
-    glowIntensity: 0.2,
   },
 ];
 
 // ══════════════════════════════════════════════
-//  Predator 掠食者品种 (3种)
+//  Predator 掠食者品种 (5种)
 // ══════════════════════════════════════════════
 const PREDATOR_SPECIES: FishSpecies[] = [
   {
     // 鲨鱼
     name: '深海鲨',
-    bodyShape: 'fusiform',
     bodyAspect: 1.8,
     bodyColor: '#5a6a7a',
     bellyColor: '#c8d0d8',
@@ -489,12 +462,10 @@ const PREDATOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 1.0,
     bodyWaveAmplitude: 0.035,
     glowColor: 'rgba(224, 80, 80, 0.45)',
-    glowIntensity: 0.35,
   },
   {
     // 梭子鱼(大型)
     name: '巨梭',
-    bodyShape: 'elongated',
     bodyAspect: 2.2,
     bodyColor: '#486858',
     bellyColor: '#88a898',
@@ -514,12 +485,10 @@ const PREDATOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.95,
     bodyWaveAmplitude: 0.05,
     glowColor: 'rgba(200, 60, 60, 0.4)',
-    glowIntensity: 0.3,
   },
   {
     // 深海琵琶鱼
     name: '琵琶鱼',
-    bodyShape: 'round',
     bodyAspect: 1.1,
     bodyColor: '#4a3848',
     bellyColor: '#6a5868',
@@ -539,12 +508,10 @@ const PREDATOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.6,
     bodyWaveAmplitude: 0.02,
     glowColor: 'rgba(255, 120, 40, 0.5)',
-    glowIntensity: 0.6,
   },
   {
     // 变色巨乌贼 (Stealth Squid) - Task 7
     name: '变色巨乌贼',
-    bodyShape: 'elongated',
     bodyAspect: 1.6,
     bodyColor: 'rgba(90, 100, 110, 0.95)', // 灰色主调
     bellyColor: 'rgba(140, 150, 160, 0.8)',
@@ -564,12 +531,10 @@ const PREDATOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.85,
     bodyWaveAmplitude: 0.04,
     glowColor: 'rgba(6, 182, 212, 0.55)',
-    glowIntensity: 0.7,
   },
   {
     // 冲撞剑鱼 (Spearfish) - Task 7
     name: '冲撞剑鱼',
-    bodyShape: 'fusiform',
     bodyAspect: 2.1,
     bodyColor: '#334e68',
     bellyColor: '#627d98',
@@ -589,7 +554,6 @@ const PREDATOR_SPECIES: FishSpecies[] = [
     swimAmplitude: 1.2,
     bodyWaveAmplitude: 0.06,
     glowColor: 'rgba(244, 197, 66, 0.4)',
-    glowIntensity: 0.45,
   },
 ];
 
@@ -599,7 +563,6 @@ const PREDATOR_SPECIES: FishSpecies[] = [
 const PLAYER_SPECIES: FishSpecies[] = [
   {
     name: '深海巨噬',
-    bodyShape: 'fusiform',
     bodyAspect: 1.5,
     bodyColor: '#F4C542',
     bellyColor: '#ffe088',
@@ -619,7 +582,6 @@ const PLAYER_SPECIES: FishSpecies[] = [
     swimAmplitude: 0.85,
     bodyWaveAmplitude: 0.04,
     glowColor: 'rgba(244, 197, 66, 0.5)',
-    glowIntensity: 0.4,
   },
 ];
 
@@ -650,5 +612,9 @@ export function getSpecies(entityType: EntityType, speciesIndex: number): FishSp
   if (!speciesList || speciesList.length === 0) {
     return PREY_SPECIES[0]; // fallback
   }
-  return speciesList[Math.abs(speciesIndex) % speciesList.length];
+  // speciesIndex 可能是浮点/NaN（旧存档或生成 bug），取整钳制防 undefined
+  const idx = Number.isFinite(speciesIndex)
+    ? Math.floor(Math.abs(speciesIndex)) % speciesList.length
+    : 0;
+  return speciesList[idx];
 }

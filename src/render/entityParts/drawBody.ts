@@ -78,7 +78,9 @@ export function drawBody(
   // 描边：沿体廓一圈半透明深色线，鱼和深海背景之间不再“糊”在一起。
   // 小鱼用细线，大鱼线相应变粗，但始终不超过体高的 4%。
   ctx.save();
-  ctx.globalAlpha = 0.35;
+  // 乘以当前 globalAlpha 而不是绝对赋值：乌贼隐形时身体 alpha 0.05，
+  // 描边若绝对设 0.35 会漏出一圈轮廓浮在水里
+  ctx.globalAlpha *= 0.35;
   ctx.strokeStyle = type === EntityType.Player && player ? '#7a5200' : darkenColor(species.bodyColor, 35);
   ctx.lineWidth = Math.max(0.3, bodyHeight * 0.04);
   ctx.stroke(path);
@@ -128,11 +130,15 @@ export function createBodyPath(bodyLen: number, bodyHeight: number, bodyWave: nu
 // ══════════════════════════════════════════════
 //  鱼身侧线描边 (Lvl >= 6 - Task 3)
 // ══════════════════════════════════════════════
-export function drawLateralLine(ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, bodyWave: number) {
+export function drawLateralLine(
+  ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, bodyWave: number,
+  cameraScale: number = 1
+) {
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.lineWidth = Math.max(0.6, radius * 0.03);
-  ctx.setLineDash([6, 10]);
+  // dash 和线宽下限除以相机缩放：玩家变大、相机拉远后屏上粗细保持一致
+  ctx.lineWidth = Math.max(0.6 / cameraScale, radius * 0.03);
+  ctx.setLineDash([6 / cameraScale, 10 / cameraScale]);
   ctx.beginPath();
   // 侧面感知线
   ctx.moveTo(bodyLen * 0.22, -bodyHeight * 0.08);
@@ -193,15 +199,42 @@ export function drawScales(
 export function drawPattern(
   ctx: CanvasRenderingContext2D, species: FishSpecies,
   bodyLen: number, bodyHeight: number, radius: number,
-  clipPath: Path2D, lvl: number
+  clipPath: Path2D, lvl: number, seed: number = 0
 ) {
-  if (species.pattern === 'none' || species.pattern === 'bioluminescent') return;
+  if (species.pattern === 'none') return;
   if (lvl <= 3) return; // 幼鱼鱼苗无花纹 (Task 3)
 
   ctx.save();
   ctx.clip(clipPath);
+  // 花纹透明度乘以进入时的 alpha（乌贼隐形时花纹也应一起隐形），
+  // 之前绝对赋值会把隐形 alpha 顶掉；画完靠 restore 恢复，不再手动设 1
+  const baseAlpha = ctx.globalAlpha;
 
-  if (species.pattern === 'stripes') {
+  if (species.pattern === 'bioluminescent') {
+    // 发光斑点：琵琶鱼/乌贼定义的发光斑纹之前直接 return 从不绘制。
+    // 沿身体侧面排一列带光晕的点，位置带实体种子打散。
+    const count = species.patternCount > 0 ? species.patternCount : 8;
+    for (let i = 0; i < count; i++) {
+      const f = count === 1 ? 0.5 : i / (count - 1);
+      const jitter = (((seed + i * 40503) % 100) + 100) % 100 / 100 - 0.5;
+      const sx = bodyLen * (0.35 - 0.75 * f);
+      const sy = bodyHeight * (0.25 + jitter * 0.5) * (i % 2 === 0 ? 1 : -1);
+      const dotR = radius * 0.07;
+      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, dotR * 3);
+      glow.addColorStop(0, hexToRgba(species.patternColor, 0.9));
+      glow.addColorStop(0.4, hexToRgba(species.patternColor, 0.35));
+      glow.addColorStop(1, hexToRgba(species.patternColor, 0));
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, sy, dotR * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hexToRgba(species.patternColor, 0.95);
+      ctx.beginPath();
+      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  else if (species.pattern === 'stripes') {
     ctx.fillStyle = species.patternColor;
     const count = species.patternCount;
     const spacing = bodyLen * 0.8 / (count + 1);
@@ -211,7 +244,7 @@ export function drawPattern(
       const sx = startX - spacing * (i + 1);
       // 条纹不再等宽等亮：宽度和透明度按条纹位置起伏，像真鱼身上深浅不一的色带
       const stripeWidth = radius * 0.08 * (0.7 + 0.3 * Math.sin(i * 1.7));
-      ctx.globalAlpha = 0.42 + 0.14 * Math.sin(i * 2.3);
+      ctx.globalAlpha = baseAlpha * (0.42 + 0.14 * Math.sin(i * 2.3));
       ctx.beginPath();
       ctx.moveTo(sx - stripeWidth, -bodyHeight * 0.8);
       ctx.quadraticCurveTo(sx, -bodyHeight * 0.2, sx - stripeWidth * 0.5, bodyHeight * 0.8);
@@ -220,14 +253,15 @@ export function drawPattern(
       ctx.closePath();
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = baseAlpha;
   }
   else if (species.pattern === 'spots') {
     const count = species.patternCount;
     for (let i = 0; i < count; i++) {
-      // 之前用 seed % 100 的伪随机位置会扎堆；改用整数哈希打散，斑点铺满全身不重叠成团
-      const h1 = ((i * 2654435761) % 1000) / 1000;
-      const h2 = ((i * 40503 + 97) % 1000) / 1000;
+      // 整数哈希打散位置，斑点铺满全身不重叠成团；混入实体种子，
+      // 同种鱼的斑点布局不再完全相同
+      const h1 = ((((i + 1) * 2654435761 + seed * 40503) % 1000) + 1000) % 1000 / 1000;
+      const h2 = ((((i + 1) * 40503 + 97 + seed * 2654435761) % 1000) + 1000) % 1000 / 1000;
       const sx = bodyLen * (-0.35 + 0.7 * h1);
       const sy = bodyHeight * (-0.5 + 1.0 * h2);
       const spotR = radius * (0.06 + h2 * 0.06);
@@ -250,7 +284,7 @@ export function drawPattern(
     gradPattern.addColorStop(0.7, species.patternColor);
     gradPattern.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = gradPattern;
-    ctx.globalAlpha = 0.2;
+    ctx.globalAlpha = baseAlpha * 0.2;
     ctx.fillRect(-bodyLen * 0.5, bodyHeight * 0.1, bodyLen, bodyHeight * 0.4);
   }
 
