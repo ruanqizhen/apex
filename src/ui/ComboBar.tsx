@@ -3,6 +3,7 @@
 import { useStore } from 'zustand';
 import { gameStore } from '../engine/store';
 import { getComboDecayStartMs } from '../engine/systems/comboFrenzySystem';
+import { GAME_CONFIG } from '../config/gameConfig';
 
 export default function ComboBar() {
   const comboCount = useStore(gameStore, (s) => s.player.comboCount);
@@ -17,8 +18,23 @@ export default function ComboBar() {
 
   // 倒计时口径与 comboFrenzySystem 共用 getComboDecayStartMs，避免 UI 与逻辑不一致。
   const decayStartMs = getComboDecayStartMs({ mutations, evolutionLevel });
-  const decayRemainingMs = Math.max(0, decayStartMs - (clock - comboLastEatAt));
-  const decayFrac = decayStartMs > 0 ? decayRemainingMs / decayStartMs : 0;
+  const elapsedMs = clock - comboLastEatAt;
+  const isDecaying = comboCount > 0 && elapsedMs >= decayStartMs;
+  // 衰减期每 500ms 掉一层，comboLastEatAt 随每步递推，所以
+  // (elapsed - decayStart) 恒在 [0, 500) 内：剩余衰减时间 =
+  // 层数*500 - 本步已走的时间。旧版这里恒显示 0.0s、进度条全空，
+  // 而实际连击还能撑好几秒。
+  const decayRemainingMs = isDecaying
+    ? Math.max(0, comboCount * GAME_CONFIG.COMBO_DECAY_RATE_MS
+        - ((elapsedMs - decayStartMs) % GAME_CONFIG.COMBO_DECAY_RATE_MS))
+    : Math.max(0, decayStartMs - elapsedMs);
+  // 进度条按「距连击清零的总剩余 / 总时长」走，跨衰减起点连续，
+  // 不在开始衰减那一刻突然跳空或跳满。
+  const totalComboMs = decayStartMs + comboCount * GAME_CONFIG.COMBO_DECAY_RATE_MS;
+  const totalRemainingMs = isDecaying
+    ? decayRemainingMs
+    : decayRemainingMs + comboCount * GAME_CONFIG.COMBO_DECAY_RATE_MS;
+  const decayFrac = totalComboMs > 0 ? totalRemainingMs / totalComboMs : 0;
   const frenzyRemainingMs = isFrenzy ? Math.max(0, (frenzyUntil as number) - clock) : 0;
   const frenzyDurationMs = mutations.some((m) => m.id === 'mut_frenzy_extend') ? 7000 : 5000;
 
@@ -102,7 +118,7 @@ export default function ComboBar() {
         ) : comboCount > 0 ? (
           <>
             <span style={{ fontSize: '11px', color: decayRemainingMs <= 1000 ? '#f87171' : '#9ca3af', fontWeight: decayRemainingMs <= 1000 ? 700 : 500, fontFamily: 'monospace' }}>
-              {decayRemainingMs <= 1000 ? '连击快断了' : '连击保持'} {(decayRemainingMs / 1000).toFixed(1)}s
+              {decayRemainingMs <= 1000 ? '连击快断了' : isDecaying ? '连击衰减中' : '连击保持'} {(decayRemainingMs / 1000).toFixed(1)}s
             </span>
             <div style={{ width: '60px', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
               <div style={{ width: `${decayFrac * 100}%`, height: '100%', background: decayRemainingMs <= 1000 ? '#f87171' : '#38bdf8' }} />

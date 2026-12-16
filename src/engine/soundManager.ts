@@ -49,6 +49,11 @@ class SoundManagerClass {
   private isDashing: boolean = false;
   private isMuted: boolean = false;
 
+  // 切后台挂起/回前台恢复：只恢复「切走时正在响」的那种，
+  // 本来就被自动播放策略挂起或静音的不要自作主张出声
+  private wasRunningBeforeHidden: boolean = false;
+  private visibilityListenerRegistered: boolean = false;
+
   private init() {
     if (this.ctx) return;
     
@@ -59,10 +64,19 @@ class SoundManagerClass {
     try {
       this.ctx = new AudioContextClass();
       
-      // Master Gain
+      // Master Gain -> limiter -> destination. Without the compressor,
+      // stacked SFX (devoured sub+crunch alone peaks ~0.92, plus dash
+      // rumble and BGM) clip past 1.0.
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.8, this.ctx.currentTime);
-      this.masterGain.connect(this.ctx.destination);
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      limiter.knee.setValueAtTime(20, this.ctx.currentTime);
+      limiter.ratio.setValueAtTime(12, this.ctx.currentTime);
+      limiter.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      limiter.release.setValueAtTime(0.25, this.ctx.currentTime);
+      this.masterGain.connect(limiter);
+      limiter.connect(this.ctx.destination);
 
       // BGM Gain (for ambient hum)
       this.bgmGain = this.ctx.createGain();
@@ -81,25 +95,73 @@ class SoundManagerClass {
 
       this.setupDashRumble();
       this.setupAmbientBgm();
+      this.registerVisibilityListener();
     } catch (e) {
       console.warn("Failed to initialize AudioContext", e);
+      // Reset everything so a later call can retry from scratch;
+      // leaving a half-built ctx behind would silence the game forever.
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.bgmGain = null;
+      this.sfxGain = null;
+      this.dashGain = null;
+      this.padFilter = null;
+      this.melodyDelaySend = null;
+      this.dashNoiseSource = null;
     }
   }
 
-  // Ensure AudioContext is running (needed due to browser autoplay policy)
+  private registerVisibilityListener() {
+    if (this.visibilityListenerRegistered || typeof document === 'undefined') return;
+    this.visibilityListenerRegistered = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) {
+        this.wasRunningBeforeHidden = this.ctx.state === 'running';
+        if (this.wasRunningBeforeHidden) {
+          this.ctx.suspend().catch(() => {});
+        }
+      } else if (this.wasRunningBeforeHidden) {
+        this.wasRunningBeforeHidden = false;
+        if (!this.isMuted) {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+    });
+  }
+
+  // Ensure AudioContext is running (needed due to browser autoplay policy).
+  // While muted this is a no-op: playing a sound effect must not be what
+  // initializes audio (and starts the BGM scheduler) behind the mute.
   public resumeContext() {
+    if (this.isMuted) return;
+    // Never (re)start audio in a hidden tab; the visibility handler
+    // resumes it when the tab comes back if it was running before.
+    if (typeof document !== 'undefined' && document.hidden) return;
     this.init();
-    if (this.ctx && this.ctx.state === 'suspended') {
+    // Not just 'suspended': iOS Safari parks the context in 'interrupted'
+    // after calls/backgrounding, and only resume() brings sound back.
+    if (this.ctx && this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
     }
   }
 
   public setMuted(muted: boolean) {
     this.isMuted = muted;
-    this.init();
+    // Muting before audio was ever initialized must not initialize it
+    // (tapping mute on the start screen used to start the BGM scheduler).
+    if (muted && !this.ctx) return;
+    if (!muted) this.resumeContext();
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(muted ? 0 : 0.8, this.ctx.currentTime);
     }
+    // Unmuting: schedule BGM right away instead of waiting for the
+    // next 1s scheduler tick (bgmTick resyncs its stale timestamps).
+    if (!muted) this.bgmTick();
   }
 
   // Helper to generate white noise buffer
@@ -214,6 +276,7 @@ class SoundManagerClass {
   }
 
   private bgmTick() {
+    if (this.isMuted) return; // don't schedule new chords/melody while muted
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     // Fell behind (tab hidden, timers throttled): restart from now
@@ -285,6 +348,7 @@ class SoundManagerClass {
 
   // Eat Plankton (Quick short pop)
   public playBitePlankton() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -307,6 +371,7 @@ class SoundManagerClass {
 
   // Eat Prey / Competitor (Deeper organic gulp)
   public playGulp() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -334,6 +399,7 @@ class SoundManagerClass {
 
   // Devoured by Predator (Heavy bone crunch, jaw clamp & deep throat swallowing gulp)
   public playDevoured() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -389,6 +455,7 @@ class SoundManagerClass {
     gulpOsc.stop(gulpTime + 0.32);
   }
   public playShieldDeflect() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -411,6 +478,7 @@ class SoundManagerClass {
 
   // Item Pickup (Magnet, Freeze, Shield) - Ascending Chime
   public playItemPickup() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -438,6 +506,7 @@ class SoundManagerClass {
 
   // Ink Skill Deploy (Low squelch / bubble burst)
   public playInkSkill() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -466,6 +535,7 @@ class SoundManagerClass {
 
   // Frenzy Mode Spark (Rising siren riser with tremolo)
   public playFrenzyTrigger() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -502,6 +572,7 @@ class SoundManagerClass {
 
   // Level Up Breakthrough (Celebratory major arpeggio sweep)
   public playLevelUp() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -529,6 +600,7 @@ class SoundManagerClass {
 
   // Game Over Devoured (Deep pitch drop explosion)
   public playGameOver() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -575,6 +647,7 @@ class SoundManagerClass {
 
   // UI Button Click feedback
   public playClick() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -597,6 +670,7 @@ class SoundManagerClass {
 
   // Thud bump sound (when colliding with competitors)
   public playBump() {
+    if (this.isMuted) return;
     this.resumeContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -622,28 +696,19 @@ class SoundManagerClass {
     osc.stop(this.ctx.currentTime + 0.13);
   }
 
-  // Mutation choice card hover feedback
-  public playCardHover() {
-    this.resumeContext();
-    if (!this.ctx || !this.sfxGain) return;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(750, this.ctx.currentTime);
-    gain.gain.setValueAtTime(0.07, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
-
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.05);
-  }
-
   // Handle loopable dash rumble start/stop
   public updateDashSound(dashing: boolean) {
+    if (this.isMuted) {
+      // Stay silent and reset state, but don't initialize audio for it.
+      // Ramping the gain down here means unmuting later can't resurrect
+      // a rumble from a dash that already ended.
+      this.isDashing = false;
+      if (this.ctx && this.dashGain) {
+        this.dashGain.gain.setValueAtTime(this.dashGain.gain.value, this.ctx.currentTime);
+        this.dashGain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.1);
+      }
+      return;
+    }
     this.resumeContext();
     if (!this.ctx || !this.dashGain) return;
     

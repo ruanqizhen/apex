@@ -35,7 +35,8 @@ export interface BaseEntity {
   mass: number;
   radius: number;        // 由 mass 派生，禁止直接赋值
   isAlive: boolean;
-  poolIndex: number;     // 对象池索引，用于回收
+  /** @deprecated 从未被读取；store.ts 与测试夹具里还有赋值，删掉那些赋值后即可移除本字段 */
+  poolIndex?: number;
 }
 
 export interface AIEntity extends BaseEntity {
@@ -82,18 +83,20 @@ export interface GameStoreActions {
   setPaused: (paused: boolean) => void;
   quitToMenu: () => void;
   toggleMute: () => void;
+  /** @deprecated 空占位钩子，待调用处与定义处删除后移除本声明 */
   onEat?: () => void;
-  onLevelUp?: () => void;
-  onGameOver?: () => void;
-  triggerActiveSkill?: () => void; // 主动技能释放 (Task 1)
-  cheatGainMass?: () => void; // 开发者测试作弊增重键
+  onLevelUp: () => void;
+  onGameOver: () => void;
+  triggerActiveSkill: () => void; // 主动技能释放 (Task 1)
+  cheatGainMass: () => void; // 开发者测试作弊增重键
 }
 
 export interface Player extends BaseEntity {
   type: EntityType.Player;
   baseSpeed: number;
   isDashing: boolean;
-  dashHeldMs: number;
+  /** @deprecated 从未被读写；store.ts 与测试夹具里还有赋值，删掉那些赋值后即可移除本字段 */
+  dashHeldMs?: number;
   comboCount: number;
   comboLastEatAt: number;       // 逻辑时钟时间戳（ms）
   frenzyUntil: number | null;   // 逻辑时钟时间戳，null 表示未激活
@@ -161,7 +164,7 @@ export interface SpatialHashGrid {
 
 export interface WorldState {
   status: GameStatus;
-  logicalClockMs: number;      // 权威模拟时间，仅在 status === "playing" 时推进
+  logicalClockMs: number;      // 权威模拟时间：playing 时推进，upgrade/death 过场动画期间也推进（驱动演出计时）；暂停、选卡、开始屏、结算时冻结
   player: Player;
   entities: Map<string, AIEntity>; // 不含玩家，玩家单独存储
   spatialHash: SpatialHashGrid;    // 见 4.3
