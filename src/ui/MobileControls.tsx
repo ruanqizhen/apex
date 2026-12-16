@@ -16,7 +16,9 @@ export default function MobileControls() {
   const status = useStore(gameStore, (s) => s.status);
   const mutations = useStore(gameStore, (s) => s.player.mutations);
   const inkCooldownUntil = useStore(gameStore, (s) => s.player.inkCooldownUntil);
-  const logicalClockMs = useStore(gameStore, (s) => s.logicalClockMs);
+  // 粗粒度时钟（0.1 秒）：墨汁 CD 显示只需 0.1 秒精度，
+  // 订原始时钟会让整个组件每 tick（60fps）重渲染。
+  const logicalClockMs = useStore(gameStore, (s) => Math.floor(s.logicalClockMs / 100) * 100);
 
   const [touchState, setTouchState] = useState<TouchFeedbackState>({
     active: false,
@@ -120,14 +122,14 @@ export default function MobileControls() {
 
   // Touch End / Cancel: Stop dashing and clear visual state
   const handleTouchEnd = (e: TouchEvent) => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-
+    // 只处理被跟踪的那根手指：第二根手指抬起不能取消第一根的长按冲刺计时
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
       if (touch.identifier === touchStateRef.current.pointerId) {
+        if (holdTimerRef.current) {
+          clearTimeout(holdTimerRef.current);
+          holdTimerRef.current = null;
+        }
         actions.setDashing(false);
         setTouchState({
           active: false,
@@ -167,11 +169,12 @@ export default function MobileControls() {
     }
   }, [status, actions]);
 
-  if (status !== 'playing') return null;
-
-  // 触屏设备上 HUD 的按钮会被本层全屏触控层盖住，所以在这里单独放一个
-  // 暂停按钮（桌面端用 HUD 里的 ⏸，不重复出现）。
-  const isTouchDevice = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  // 全屏覆盖层只在触屏设备渲染：桌面端渲染会盖住 HUD 的暂停/全屏/静音
+  // 按钮（zIndex 8 > HUD 5），点下去还会顺带触发冲刺。
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
+  if (status !== 'playing' || !isTouchDevice) return null;
 
   return (
     <div
@@ -193,8 +196,7 @@ export default function MobileControls() {
       }}
     >
       {/* 触屏暂停按钮：stopPropagation 避免触发本层的转向/冲刺 */}
-      {isTouchDevice && (
-        <button
+      <button
           type="button"
           aria-label="暂停"
           onTouchStart={(e) => {
@@ -221,9 +223,8 @@ export default function MobileControls() {
             pointerEvents: 'auto',
           }}
         >
-          ⏸
-        </button>
-      )}
+        ⏸
+      </button>
 
       {/* Visual Touch Indicator on Tap & Hold */}
       {touchState.active && (

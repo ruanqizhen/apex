@@ -26,7 +26,7 @@ export default function UpgradeCinematic() {
       '摆尾频率与游速挂钩，动作大为矫捷'
     ];
   } else if (type === 'fry_to_juv') {
-    title = '稚鱼 ➔ 青年成长期';
+    title = '鱼宝宝 ➔ 青年鱼';
     sub = '身体组织进一步分化，能够承受中层水域的强烈暗流阻力！';
     unlocked = [
       '身体拉长成流线型，告别鱼宝宝的圆滚滚身材',
@@ -35,7 +35,7 @@ export default function UpgradeCinematic() {
       '体表浮现品种初生花纹（斑点或斑纹）'
     ];
   } else if (type === 'juv_to_pred') {
-    title = '青年期 ➔ 深海掠食者';
+    title = '青年鱼 ➔ 深海掠食者';
     sub = '侧线感知器官与肌肉纤维彻底闭合，正式成为深海猎手！';
     unlocked = [
       '身体拉长变细，尾巴变成锋利的分叉尾，游得更快更凶',
@@ -43,7 +43,7 @@ export default function UpgradeCinematic() {
       '身体中侧发育出淡色【侧线感知系统（Lateral Line）】'
     ];
   } else if (type === 'pred_to_levi') {
-    title = '巨兽 ➔ 终极神话利维坦';
+    title = '深海掠食者 ➔ 利维坦';
     sub = '突破凡生终极界限，成为深海神话中永恒传说的金色巅峰巨兽！';
     unlocked = [
       '全身覆盖致密层叠、片片分明的【瓦片黄金龙鳞网（Scales Grid）】',

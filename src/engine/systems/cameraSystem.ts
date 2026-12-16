@@ -2,20 +2,24 @@
 
 import { WorldState } from '../types';
 
+// 玩家在屏幕上的目标直径（CSS 像素）：移动端/小屏占比更大，桌面端更小，
+// 下限 46px 保证小蝌蚪也看得清。cameraSystem 与 store 开局初始化共用，
+// 避免两处公式写两份、改一处漏一处。
+export function getDesiredPixelDiameter(canvasWidth: number, canvasHeight?: number): number {
+  const height = canvasHeight || canvasWidth * 0.6;
+  const minDim = Math.min(canvasWidth, height);
+  const isMobile = minDim < 600;
+  const scaleFactor = isMobile ? 0.125 : 0.08;
+  return Math.max(minDim * scaleFactor, 46);
+}
+
 export function cameraSystem(state: WorldState, canvasWidth: number, canvasHeight?: number) {
   const camera = state.camera;
   const player = state.player;
 
   if (!player.isAlive) return;
 
-  const width = canvasWidth;
-  const height = canvasHeight || (canvasWidth * 0.6);
-  const minDim = Math.min(width, height);
-
-  // 移动端/小屏响应式尺寸：确保玩家在竖屏和横屏下都拥有清晰舒适的视觉比例
-  const isMobile = minDim < 600;
-  const scaleFactor = isMobile ? 0.125 : 0.08;
-  const desiredPixelDiameter = Math.max(minDim * scaleFactor, 46);
+  const desiredPixelDiameter = getDesiredPixelDiameter(canvasWidth, canvasHeight);
   
   // 特殊状态：大鱼吞噬特写死亡动画（特写聚焦于被吞噬位置，保持清晰可见）
   if (state.status === 'death_animation' && state.deathCinematic) {

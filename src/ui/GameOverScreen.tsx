@@ -9,6 +9,8 @@ export default function GameOverScreen() {
   const stats = useStore(gameStore, (s) => s.stats);
   const actions = useStore(gameStore, (s) => s.actions);
   const muted = useStore(gameStore, (s) => s.muted);
+  const bestMass = useStore(gameStore, (s) => s.bestMass);
+  const isNewRecord = stats.maxMassReached >= bestMass && stats.maxMassReached > 100;
 
   const formatTime = (ms: number) => {
     const totalSecs = Math.floor(ms / 1000);
@@ -131,6 +133,27 @@ export default function GameOverScreen() {
               }}
             >
               {Math.round(stats.maxMassReached)}
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 14,
+              borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+              paddingBottom: '8px',
+            }}
+          >
+            <span style={{ color: '#9ca3af', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              🏆 最高纪录
+            </span>
+            <span style={{ fontWeight: 'bold', fontSize: '17px', color: '#fbbf24', fontFamily: "'Outfit', sans-serif" }}>
+              {Math.round(Math.max(bestMass, stats.maxMassReached))}
+              {isNewRecord && (
+                <span style={{ marginLeft: '8px', fontSize: '11px', color: '#8FE3B0' }}>新纪录！</span>
+              )}
             </span>
           </div>
 
