@@ -2,7 +2,7 @@
 // 深海涌流环境系统：生成、旋转、过期、对实体施加力
 
 import { WorldState, OceanCurrent, Vector2 } from '../types';
-import { getRadiusFromMass } from '../../config/gameConfig';
+import { GAME_CONFIG, getRadiusFromMass } from '../../config/gameConfig';
 
 let currentIdCounter = 0;
 const MAX_CURRENTS = 3;
@@ -72,10 +72,13 @@ export function currentSystem(
     state.currents.push(newCurrent);
   }
 
-  // 4. 对所有实体（含玩家）施加流速
+  // 4. 对所有实体（含玩家）施加流速。
+  // 流速是每 tick 位移，与 movementSystem 一致乘 dt/TICK_MS，
+  // Kill Cam 慢动作时涌流推力也随之变慢。
+  const stepScale = dt / GAME_CONFIG.TICK_MS;
   for (const current of state.currents) {
-    const flowVx = Math.cos(current.direction) * current.speed;
-    const flowVy = Math.sin(current.direction) * current.speed;
+    const flowVx = Math.cos(current.direction) * current.speed * stepScale;
+    const flowVy = Math.sin(current.direction) * current.speed * stepScale;
 
     // 流带随存活时间产生衰减，快消失时力量渐弱
     const age = clock - current.createdAt;

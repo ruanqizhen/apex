@@ -1,17 +1,33 @@
 // src/engine/systems/movementSystem.ts
 
 import { WorldState, Vector2, EntityType } from '../types';
-import { GAME_CONFIG, getRadiusFromMass } from '../../config/gameConfig';
+import { GAME_CONFIG, getRadiusFromMass, getDashMinMass } from '../../config/gameConfig';
 
 export function movementSystem(state: WorldState, dt: number, emitParticle: (p: any) => void) {
   const player = state.player;
 
-  // 预计算 ink_cloud 列表，避免每实体都全扫 particles
+  // 体型每 tick 与质量同步：吃东西只涨 mass，若只在升级/冲刺时才重算
+  // radius，鱼会两级之间不长个、一冲刺突然变大。放在 tick 开头，
+  // 吃完下一 tick 体型就跟上，连续生长。
+  player.radius = getRadiusFromMass(player.mass);
+
+  // 位移缩放因子：速度是「每 tick 位移」，正常 dt=TICK_MS 时因子为 1；
+  // Kill Cam 慢动作传 dt×0.3，位移随之变慢。已经按 dt 算的量
+  // （冲刺质量衰减）不要再乘这个因子。
+  const stepScale = dt / GAME_CONFIG.TICK_MS;
+
+  // 预计算 ink_cloud 列表，避免每实体都全扫 particles。
+  // 墨汁粒子 meta 里存的是固定 120，不随体型缩放；判定有效半径
+  // 按玩家体型放大，后期大鱼的墨汁才罩得住掠食者。
   const inkClouds: { x: number; y: number; radius: number }[] = [];
   for (let i = 0; i < state.particles.length; i++) {
     const p = state.particles[i];
     if (p.kind === 'ink_cloud') {
-      inkClouds.push({ x: p.position.x, y: p.position.y, radius: p.meta?.radius || 120 });
+      inkClouds.push({
+        x: p.position.x,
+        y: p.position.y,
+        radius: Math.max(p.meta?.radius || 120, player.radius * 2.5),
+      });
     }
   }
   const isInAnyInkCloud = (x: number, y: number): boolean => {
@@ -36,8 +52,11 @@ export function movementSystem(state: WorldState, dt: number, emitParticle: (p: 
     const currentDir = { x: Math.cos(player.facing), y: Math.sin(player.facing) };
 
     // 平滑差值旋转朝向 (PRD 5.2: lerp(currentVelocityDir, targetDir, 0.15))
-    const nextDirX = currentDir.x + (targetDir.x - currentDir.x) * 0.15;
-    const nextDirY = currentDir.y + (targetDir.y - currentDir.y) * 0.15;
+    // 转向速率同样按 stepScale 缩放，慢动作时转身也慢下来；
+    // stepScale=1 时与原来完全一致。
+    const turnLerp = 1 - Math.pow(1 - 0.15, stepScale);
+    const nextDirX = currentDir.x + (targetDir.x - currentDir.x) * turnLerp;
+    const nextDirY = currentDir.y + (targetDir.y - currentDir.y) * turnLerp;
     const nextLen = Math.hypot(nextDirX, nextDirY);
 
     const finalDir = nextLen > 0.001 ? { x: nextDirX / nextLen, y: nextDirY / nextLen } : targetDir;
@@ -73,8 +92,8 @@ export function movementSystem(state: WorldState, dt: number, emitParticle: (p: 
     player.velocity = { x: vx, y: vy };
 
     player.position = {
-      x: player.position.x + vx,
-      y: player.position.y + vy
+      x: player.position.x + vx * stepScale,
+      y: player.position.y + vy * stepScale
     };
     player.facing = Math.atan2(finalDir.y, finalDir.x);
 
@@ -88,7 +107,7 @@ export function movementSystem(state: WorldState, dt: number, emitParticle: (p: 
         const decayMultiplier = Math.pow(0.7, dashRegenStacks);
 
         const massDecay = player.mass * GAME_CONFIG.DASH_MASS_DECAY_RATE * (dt / 1000) * decayMultiplier;
-        const minMass = GAME_CONFIG.INITIAL_MASS * GAME_CONFIG.MASS_LOWER_LIMIT_PERCENT;
+        const minMass = getDashMinMass(player.evolutionLevel);
 
         player.mass = Math.max(minMass, player.mass - massDecay);
         player.radius = getRadiusFromMass(player.mass);
@@ -149,12 +168,18 @@ export function movementSystem(state: WorldState, dt: number, emitParticle: (p: 
       }
     }
 
-    // 墨汁减速（使用预计算的 inkClouds 列表）
-    const speedMultiplier = inkClouds.length > 0 && isInAnyInkCloud(entity.position.x, entity.position.y) ? 0.5 : 1.0;
+    // 墨汁减速：按突变描述只对掠食者生效（致盲+减速），
+    // 猎物/竞品穿过墨汁不受影响。
+    const speedMultiplier =
+      entity.type === EntityType.Predator &&
+      inkClouds.length > 0 &&
+      isInAnyInkCloud(entity.position.x, entity.position.y)
+        ? 0.5
+        : 1.0;
 
     entity.position = {
-      x: entity.position.x + entity.velocity.x * speedMultiplier + pullX,
-      y: entity.position.y + entity.velocity.y * speedMultiplier + pullY
+      x: entity.position.x + (entity.velocity.x * speedMultiplier + pullX) * stepScale,
+      y: entity.position.y + (entity.velocity.y * speedMultiplier + pullY) * stepScale
     };
 
     const velLength = Math.hypot(entity.velocity.x, entity.velocity.y);

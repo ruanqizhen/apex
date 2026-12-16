@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getRadiusFromMass, getLevelUpThreshold } from './config/gameConfig';
-import { comboFrenzySystem } from './engine/systems/comboFrenzySystem';
+import { getRadiusFromMass, getLevelUpThreshold, getDashMinMass } from './config/gameConfig';
+import { comboFrenzySystem, getComboDecaySteps } from './engine/systems/comboFrenzySystem';
 import { WorldState, EntityType, Player } from './engine/types';
 import { SpatialHashGridImpl } from './engine/spatialHash';
 
@@ -87,13 +87,36 @@ describe('comboFrenzySystem', () => {
     comboFrenzySystem(state, () => {});
     expect(state.player.comboCount).toBe(10);
   });
-  it('should decay by 1 at 3500ms elapsed (Lvl 2+, 3s window)', () => {
+  it('should decay by 1 exactly at 3000ms elapsed (Lvl 2+, 3s window)', () => {
+    const state = createMockState();
+    state.player.evolutionLevel = 2;
+    state.logicalClockMs = 4000;
+    comboFrenzySystem(state, () => {});
+    expect(state.player.comboCount).toBe(9);
+    expect(state.player.comboLastEatAt).toBe(1500);
+  });
+  it('should decay by 2 at 3500ms elapsed (Lvl 2+, 3s window)', () => {
+    // 第一步在 3000ms 扣，第二步在 3500ms 扣；之前第一步晚 500ms，
+    // 3500ms 时只扣 1 层。
     const state = createMockState();
     state.player.evolutionLevel = 2;
     state.logicalClockMs = 4500;
     comboFrenzySystem(state, () => {});
+    expect(state.player.comboCount).toBe(8);
+    expect(state.player.comboLastEatAt).toBe(2000);
+  });
+  it('should keep 500ms cadence after the first decay step', () => {
+    const state = createMockState();
+    state.player.evolutionLevel = 2;
+    state.logicalClockMs = 4000;
+    comboFrenzySystem(state, () => {});
     expect(state.player.comboCount).toBe(9);
-    expect(state.player.comboLastEatAt).toBe(1500);
+    state.logicalClockMs = 4499;
+    comboFrenzySystem(state, () => {});
+    expect(state.player.comboCount).toBe(9);
+    state.logicalClockMs = 4500;
+    comboFrenzySystem(state, () => {});
+    expect(state.player.comboCount).toBe(8);
   });
   it('should not decay at 3500ms elapsed at Lvl 0-1 (5s early window)', () => {
     const state = createMockState();
@@ -101,11 +124,11 @@ describe('comboFrenzySystem', () => {
     comboFrenzySystem(state, () => {});
     expect(state.player.comboCount).toBe(10);
   });
-  it('should decay by 1 at 5500ms elapsed at Lvl 0-1 (5s early window)', () => {
+  it('should decay by 2 at 5500ms elapsed at Lvl 0-1 (5s early window)', () => {
     const state = createMockState();
     state.logicalClockMs = 6500;
     comboFrenzySystem(state, () => {});
-    expect(state.player.comboCount).toBe(9);
+    expect(state.player.comboCount).toBe(8);
   });
   it('should not decay with combo_guard at 3500ms elapsed', () => {
     const state = createMockState();
@@ -119,7 +142,7 @@ describe('comboFrenzySystem', () => {
     state.player.mutations.push({ id: 'mut_combo_guard', stacks: 1 });
     state.logicalClockMs = 6500;
     comboFrenzySystem(state, () => {});
-    expect(state.player.comboCount).toBe(9);
+    expect(state.player.comboCount).toBe(8);
   });
   it('should trigger frenzy at max combo', () => {
     const state = createMockState();
@@ -127,5 +150,42 @@ describe('comboFrenzySystem', () => {
     state.logicalClockMs = 5000;
     comboFrenzySystem(state, () => {});
     expect(state.player.frenzyUntil).not.toBeNull();
+  });
+});
+
+describe('getComboDecaySteps', () => {
+  it('is 0 before the decay window', () => {
+    expect(getComboDecaySteps(0, 3000)).toBe(0);
+    expect(getComboDecaySteps(2999, 3000)).toBe(0);
+  });
+  it('deducts the first step exactly at the window', () => {
+    expect(getComboDecaySteps(3000, 3000)).toBe(1);
+    expect(getComboDecaySteps(3499, 3000)).toBe(1);
+  });
+  it('deducts one more step every 500ms', () => {
+    expect(getComboDecaySteps(3500, 3000)).toBe(2);
+    expect(getComboDecaySteps(5000, 3000)).toBe(5);
+    expect(getComboDecaySteps(5500, 5000)).toBe(2);
+  });
+});
+
+describe('getDashMinMass', () => {
+  it('is half the initial mass at level 0', () => {
+    expect(getDashMinMass(0)).toBe(50);
+  });
+  it('scales with the current level threshold', () => {
+    // T(1)=183, T(2)=408, T(3)=1547
+    expect(getDashMinMass(1)).toBeCloseTo(91.5);
+    expect(getDashMinMass(2)).toBe(204);
+    expect(getDashMinMass(3)).toBeCloseTo(773.5);
+  });
+  it('never lets a high-level player dash back to tadpole size', () => {
+    for (let level = 0; level <= 10; level++) {
+      expect(getDashMinMass(level)).toBeGreaterThanOrEqual(50);
+      expect(getDashMinMass(level)).toBeCloseTo(
+        Math.max(100, getLevelUpThreshold(level)) * 0.5
+      );
+    }
+    expect(getDashMinMass(8)).toBeGreaterThan(10000);
   });
 });

@@ -7,9 +7,19 @@ import { SoundManager } from '../soundManager';
 // 连击衰减开始时间：UI 倒计时和本系统共用同一规则，避免两边口径不一致。
 export function getComboDecayStartMs(player: Pick<Player, 'mutations' | 'evolutionLevel'>): number {
   const hasComboGuard = player.mutations.some((m) => m.id === 'mut_combo_guard');
-  if (hasComboGuard) return 5000;
+  // 连击守护把衰减窗口延长到与新手期相同的 5000ms
+  if (hasComboGuard) return GAME_CONFIG.COMBO_DECAY_START_EARLY_MS;
   if (player.evolutionLevel <= 1) return GAME_CONFIG.COMBO_DECAY_START_EARLY_MS;
   return GAME_CONFIG.COMBO_DECAY_START_MS;
+}
+
+// 距上次进食 elapsedMs 时应扣除的连击层数：到达衰减窗口的瞬间
+// （elapsed == decayStart）扣第一层，之后每 COMBO_DECAY_RATE_MS 扣一层。
+// 之前是 floor((elapsed-decayStart)/500)，elapsed==decayStart 时为 0，
+// 第一步晚了 500ms，与 UI 倒计时口径差半秒。
+export function getComboDecaySteps(elapsedMs: number, decayStartMs: number): number {
+  if (elapsedMs < decayStartMs) return 0;
+  return Math.floor((elapsedMs - decayStartMs) / GAME_CONFIG.COMBO_DECAY_RATE_MS) + 1;
 }
 
 export function comboFrenzySystem(
@@ -59,19 +69,14 @@ export function comboFrenzySystem(
     const decayStart = getComboDecayStartMs(player);
 
     const elapsed = clock - player.comboLastEatAt;
+    const decaySteps = getComboDecaySteps(elapsed, decayStart);
 
-    if (elapsed >= decayStart) {
-      // 触发衰减步数计算 (每 500ms 自动 -1)
-      const timeSinceDecayStart = elapsed - decayStart;
-      const decaySteps = Math.floor(timeSinceDecayStart / GAME_CONFIG.COMBO_DECAY_RATE_MS);
+    if (decaySteps > 0) {
+      player.comboCount = Math.max(0, player.comboCount - decaySteps);
 
-      if (decaySteps > 0) {
-        player.comboCount = Math.max(0, player.comboCount - decaySteps);
-        
-        // 递推 comboLastEatAt 时间，避免重复计算已经扣除的步数
-        // 这也让 elapsed - decayStart 正好减去了已经扣除的 decaySteps * 500ms
-        player.comboLastEatAt = clock - decayStart - (timeSinceDecayStart % GAME_CONFIG.COMBO_DECAY_RATE_MS);
-      }
+      // 把 comboLastEatAt 向前推进已扣除的步数对应的时长，
+      // 下一步正好在 COMBO_DECAY_RATE_MS 后触发，不重复扣也不跳步。
+      player.comboLastEatAt += decaySteps * GAME_CONFIG.COMBO_DECAY_RATE_MS;
     }
   }
 }
