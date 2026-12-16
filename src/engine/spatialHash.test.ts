@@ -13,7 +13,6 @@ function makeEntity(id: string, x: number, y: number, radius = 10): AIEntity {
     mass: 100,
     radius,
     isAlive: true,
-    poolIndex: -1,
     aiState: AIState.Wander,
     perceptionRadius: 100,
     baseSpeed: 1,
@@ -62,6 +61,36 @@ describe('SpatialHashGridImpl', () => {
     grid.insert(e1);
     grid.remove(e1);
     expect(grid.queryNearby({ x: 0, y: 0 }, 5)).not.toContain('a');
+  });
+
+  it('update on a never-inserted entity does not resurrect it into the hash', () => {
+    // 玩家单独存储、从未 insert；护盾弹开路径曾对它调 update，
+    // 旧实现会把 'player' id 塞进格子且位置永不更新。
+    const player = makeEntity('player', 0, 0);
+    const prev = { x: 0, y: 0 };
+    player.position = { x: 500, y: 500 };
+    grid.update(player, prev);
+    expect(grid.queryNearby({ x: 500, y: 500 }, 50)).not.toContain('player');
+    expect(grid.queryNearby({ x: 0, y: 0 }, 50)).not.toContain('player');
+    expect(grid.cells.size).toBe(0);
+  });
+
+  it('remove works even if the entity moved without update', () => {
+    const e1 = makeEntity('a', 0, 0);
+    grid.insert(e1);
+    e1.position = { x: 1000, y: 1000 }; // 被未走 update 的路径挪走
+    grid.remove(e1);
+    expect(grid.queryNearby({ x: 0, y: 0 }, 50)).not.toContain('a');
+    expect(grid.cells.size).toBe(0);
+  });
+
+  it('re-inserting the same id in a new cell does not duplicate it', () => {
+    const e1 = makeEntity('a', 0, 0);
+    grid.insert(e1);
+    e1.position = { x: 500, y: 500 };
+    grid.insert(e1);
+    expect(grid.queryNearby({ x: 0, y: 0 }, 50)).not.toContain('a');
+    expect(grid.queryNearby({ x: 500, y: 500 }, 50)).toEqual(['a']);
   });
 
   it('should clear all', () => {

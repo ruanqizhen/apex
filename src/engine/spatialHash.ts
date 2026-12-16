@@ -5,10 +5,14 @@ import { BaseEntity, Vector2, SpatialHashGrid } from './types';
 export class SpatialHashGridImpl implements SpatialHashGrid {
   cellSize: number;
   cells: Map<string, Set<string>>;
+  // id -> 所在格子。remove/update 靠它定位，不再按实体当前位置猜格子：
+  // 实体若被没走 update 的路径挪动过，按当前位置算会删错格子、留残影。
+  private cellKeyById: Map<string, string>;
 
   constructor(cellSize: number) {
     this.cellSize = cellSize;
     this.cells = new Map();
+    this.cellKeyById = new Map();
   }
 
   private getCellKey(pos: Vector2): string {
@@ -17,45 +21,55 @@ export class SpatialHashGridImpl implements SpatialHashGrid {
     return `${cx},${cy}`;
   }
 
-  insert(entity: BaseEntity): void {
-    const key = this.getCellKey(entity.position);
+  private addToCell(id: string, key: string): void {
     let cell = this.cells.get(key);
     if (!cell) {
       cell = new Set();
       this.cells.set(key, cell);
     }
-    cell.add(entity.id);
+    cell.add(id);
+    this.cellKeyById.set(id, key);
   }
 
-  remove(entity: BaseEntity): void {
-    const key = this.getCellKey(entity.position);
+  private removeFromCell(id: string, key: string): void {
     const cell = this.cells.get(key);
     if (cell) {
-      cell.delete(entity.id);
+      cell.delete(id);
       if (cell.size === 0) {
         this.cells.delete(key);
       }
     }
   }
 
-  update(entity: BaseEntity, prevPos: Vector2): void {
-    const oldKey = this.getCellKey(prevPos);
-    const newKey = this.getCellKey(entity.position);
-    if (oldKey !== newKey) {
-      const oldCell = this.cells.get(oldKey);
-      if (oldCell) {
-        oldCell.delete(entity.id);
-        if (oldCell.size === 0) {
-          this.cells.delete(oldKey);
-        }
-      }
-      let newCell = this.cells.get(newKey);
-      if (!newCell) {
-        newCell = new Set();
-        this.cells.set(newKey, newCell);
-      }
-      newCell.add(entity.id);
+  insert(entity: BaseEntity): void {
+    const key = this.getCellKey(entity.position);
+    const existingKey = this.cellKeyById.get(entity.id);
+    if (existingKey === key) return;
+    if (existingKey !== undefined) {
+      // 同 id 已在别的格子里（重复 insert）：先从旧格子挪走，避免一份 id 出现在两格
+      this.removeFromCell(entity.id, existingKey);
     }
+    this.addToCell(entity.id, key);
+  }
+
+  remove(entity: BaseEntity): void {
+    const key = this.cellKeyById.get(entity.id);
+    if (key === undefined) return; // 从未 insert 过，无事可做
+    this.removeFromCell(entity.id, key);
+    this.cellKeyById.delete(entity.id);
+  }
+
+  update(entity: BaseEntity, _prevPos: Vector2): void {
+    const oldKey = this.cellKeyById.get(entity.id);
+    if (oldKey === undefined) {
+      // 从未 insert 过的实体（例如玩家单独存储、不进哈希）：
+      // 直接返回，绝不能因为一次 update 就把它塞进哈希里复活。
+      return;
+    }
+    const newKey = this.getCellKey(entity.position);
+    if (oldKey === newKey) return;
+    this.removeFromCell(entity.id, oldKey);
+    this.addToCell(entity.id, newKey);
   }
 
   queryNearby(position: Vector2, radius: number): string[] {
@@ -82,5 +96,6 @@ export class SpatialHashGridImpl implements SpatialHashGrid {
 
   clear(): void {
     this.cells.clear();
+    this.cellKeyById.clear();
   }
 }
