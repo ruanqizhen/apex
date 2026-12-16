@@ -9,8 +9,8 @@ function getTitle(level: number) {
   if (level < 2) return '小蝌蚪';
   if (level < 4) return '鱼宝宝';
   if (level < 6) return '青年鱼';
-  if (level < 10) return '深海掠食者';
-  if (level < 15) return '远古巨兽';
+  if (level < 8) return '深海掠食者';
+  if (level < 15) return '利维坦';
   return '利维坦：巅峰';
 }
 
@@ -24,15 +24,17 @@ function formatTime(ms: number) {
 export default function HUD() {
   // 细粒度订阅，避免整对象引用导致每 tick 重渲染
   const evolutionLevel = useStore(gameStore, (s) => s.player.evolutionLevel);
-  const mass = useStore(gameStore, (s) => s.player.mass);
+  const mass = useStore(gameStore, (s) => Math.round(s.player.mass));
   const isDashing = useStore(gameStore, (s) => s.player.isDashing);
   const frenzyUntil = useStore(gameStore, (s) => s.player.frenzyUntil);
   const magnetUntil = useStore(gameStore, (s) => s.player.magnetUntil);
   const shieldActive = useStore(gameStore, (s) => s.player.shieldActive);
   const inkCooldownUntil = useStore(gameStore, (s) => s.player.inkCooldownUntil);
   const mutations = useStore(gameStore, (s) => s.player.mutations);
-  const logicalClockMs = useStore(gameStore, (s) => s.logicalClockMs);
-  const survivalMs = useStore(gameStore, (s) => s.stats.survivalMs);
+  // 粗粒度时钟（0.1 秒）：倒计时显示只需 0.1 秒精度，
+  // 订原始时钟会让整个 HUD 每 tick（60fps）重渲染。
+  const logicalClockMs = useStore(gameStore, (s) => Math.floor(s.logicalClockMs / 100) * 100);
+  const survivalMs = useStore(gameStore, (s) => Math.floor(s.stats.survivalMs / 1000) * 1000);
   const totalEaten = useStore(gameStore, (s) => s.stats.totalEaten);
   const muted = useStore(gameStore, (s) => s.muted);
   const actions = useStore(gameStore, (s) => s.actions);
@@ -63,7 +65,9 @@ export default function HUD() {
         maxUntil = Math.max(maxUntil, entity.frozenUntil);
       }
     }
-    return maxUntil > 0 ? (maxUntil - s.logicalClockMs) / 1000 : 0;
+    // 取整到 0.1 秒：选择器结果不变时 zustand 不触发重渲染，
+    // 否则每 tick 返回新浮点数，HUD 照样 60fps 重渲染。
+    return maxUntil > 0 ? Math.round(((maxUntil - s.logicalClockMs) / 1000) * 10) / 10 : 0;
   });
 
   const magnetTimeLeft =
@@ -99,7 +103,7 @@ export default function HUD() {
         alignItems: 'flex-start',
         pointerEvents: 'none',
         boxSizing: 'border-box',
-        zIndex: 5,
+        zIndex: 12,
         fontFamily: "'Outfit', 'Inter', sans-serif",
       }}
     >
@@ -158,7 +162,7 @@ export default function HUD() {
               fontFamily: "'Orbitron', sans-serif",
             }}
           >
-            {Math.round(mass)}
+            {mass}
           </span>
           {isDashing && (
             <span
@@ -280,7 +284,7 @@ export default function HUD() {
                   fontFamily: inkCdLeft > 0 ? 'monospace' : 'inherit',
                 }}
               >
-                🔮 {inkCdLeft > 0 ? `${inkCdLeft.toFixed(1)}s` : '就绪'}
+                🔮 {inkCdLeft > 0 ? `${inkCdLeft.toFixed(1)}s` : '就绪 · Q/右键'}
               </span>
             )}
           </div>
@@ -383,6 +387,8 @@ export default function HUD() {
           </button>
           <button
             type="button"
+            aria-label={muted ? '取消静音' : '静音'}
+            title={muted ? '取消静音' : '静音'}
             onClick={() => actions.toggleMute()}
             style={{
               background: 'rgba(255, 255, 255, 0.08)',

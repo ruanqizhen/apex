@@ -1,5 +1,6 @@
 // src/ui/EvolutionCardModal.tsx
 
+import { useEffect } from 'react';
 import { useStore } from 'zustand';
 import { gameStore } from '../engine/store';
 
@@ -139,6 +140,19 @@ export default function EvolutionCardModal() {
   const choices = useStore(gameStore, (s) => s.pendingEvolutionChoices);
   const actions = useStore(gameStore, (s) => s.actions);
 
+  // 键盘选卡：数字键 1/2/3 对应三张卡，纯键盘玩家不用卡死在第一次进化
+  useEffect(() => {
+    if (!choices || choices.length === 0) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const idx = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+      if (idx >= 0 && idx < choices.length) {
+        actions.applyMutation(choices[idx].id);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [choices, actions]);
+
   if (!choices || choices.length === 0) return null;
 
   return (
@@ -203,7 +217,7 @@ export default function EvolutionCardModal() {
             fontWeight: 500,
           }}
         >
-          检测到生命特征突破，请选择一项突变性状以继续：
+          检测到生命特征突破，请选择一项突变性状以继续（点击或按数字键 1/2/3）：
         </p>
 
         <div
@@ -216,13 +230,22 @@ export default function EvolutionCardModal() {
             width: '100%',
           }}
         >
-          {choices.map((card) => {
+          {choices.map((card, cardIndex) => {
             const theme = getMutationTheme(card.id);
 
             return (
               <div
                 key={card.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`选择突变：${card.name}（快捷键 ${cardIndex + 1}）`}
                 onClick={() => actions.applyMutation(card.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    actions.applyMutation(card.id);
+                  }
+                }}
                 className="glass-panel"
                 style={{
                   flex: '1 1 200px',

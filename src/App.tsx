@@ -34,8 +34,12 @@ export default function App() {
     CanvasRenderer.init(canvas);
 
     const resizeCanvas = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      // backing store 按 DPR 放大（封顶 2，兼顾清晰度和性能），CSS 尺寸仍是
+      // 100%。setCanvasSize 传 CSS 像素，渲染端按 canvas.width/canvasWidth
+      // 推导 dpr 并 setTransform，游戏逻辑坐标不变。
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
       actions.setCanvasSize(window.innerWidth, window.innerHeight);
     };
 
@@ -81,6 +85,10 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 按住不放时键盘自动重复发 keydown：不挡的话 Esc/P 会连环切换暂停，
+      // 空格也会反复触发冲刺。
+      if (e.repeat) return;
+
       // Esc / P 只在 playing <-> paused 之间切换：进化选卡、升级动画、
       // 死亡动画期间不响应，避免绕过选卡或打断演出。
       if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -117,12 +125,26 @@ export default function App() {
       e.preventDefault();
     };
 
+    // 失焦/切后台：keyup/mouseup 会丢失，先清冲刺防卡住；游玩中自动暂停，
+    // 免得回来时已经被大鱼吃掉（背景音也随暂停逻辑停冲刺声）。
+    const handleBlur = () => {
+      actions.setDashing(false);
+      if (statusRef.current === 'playing') {
+        actions.setPaused(true);
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) handleBlur();
+    };
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mouseup', handleMouseUp);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('blur', handleBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     GameLoop.start();
 
@@ -136,6 +158,8 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       GameLoop.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -191,7 +215,7 @@ export default function App() {
               zIndex: 4,
             }}
           >
-            <div>控制：鼠标移动游动，左键/空格冲刺 (冲刺消耗 2% 质量/秒)，Esc/P 暂停</div>
+            <div>控制：鼠标移动游动，左键/空格冲刺 (冲刺消耗质量)，Esc/P 暂停</div>
           </div>
         )}
     </div>

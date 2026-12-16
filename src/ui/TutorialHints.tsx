@@ -5,7 +5,7 @@
 // 步骤：1 吃 3 条浮游生物 -> 2 试一次冲刺 -> 3 升到 1 级选突变卡。
 // 注意 Lvl 0-1 时任何鱼类接触都致命，所以第 1 步明确说只吃小光点、别碰鱼。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { gameStore } from '../engine/store';
 
@@ -14,19 +14,25 @@ export default function TutorialHints() {
   const totalEaten = useStore(gameStore, (s) => s.stats.totalEaten);
   const isDashing = useStore(gameStore, (s) => s.player.isDashing);
   const evolutionLevel = useStore(gameStore, (s) => s.player.evolutionLevel);
+  const clockSeconds = useStore(gameStore, (s) => Math.floor(s.logicalClockMs / 1000));
 
   const [step, setStep] = useState(0);
   const [hasDashed, setHasDashed] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  // 新一局开始时重置（startGame 会把 totalEaten / 等级清零，status 回到 playing）
+  // 只在新一局开始时重置：startGame 会把逻辑时钟清零，时钟倒退即新局。
+  // 旧逻辑看 status 回 playing + 未吃食，暂停再继续也会误触发，
+  // 把手动关闭的引导复活。
+  const prevClockSecondsRef = useRef(clockSeconds);
   useEffect(() => {
-    if (status === 'playing' && totalEaten === 0 && evolutionLevel === 0) {
+    const prev = prevClockSecondsRef.current;
+    prevClockSecondsRef.current = clockSeconds;
+    if (status === 'playing' && clockSeconds < prev && totalEaten === 0 && evolutionLevel === 0) {
       setStep(0);
       setHasDashed(false);
       setDismissed(false);
     }
-  }, [status, totalEaten, evolutionLevel]);
+  }, [status, clockSeconds, totalEaten, evolutionLevel]);
 
   useEffect(() => {
     if (isDashing) setHasDashed(true);
@@ -58,7 +64,7 @@ export default function TutorialHints() {
         bottom: 'max(20px, calc(var(--sab) + 16px))',
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 6,
+        zIndex: 12,
         maxWidth: 'min(480px, 90vw)',
         width: 'max-content',
         background: 'rgba(4, 12, 34, 0.75)',
