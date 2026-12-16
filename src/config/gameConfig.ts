@@ -12,7 +12,10 @@ export const GAME_CONFIG = {
   FRENZY_SPEED_MULTIPLIER: 2.0,
   DASH_MASS_DECAY_RATE: 0.02, // 每秒扣除当前总质量的 2%
   EAT_EFFICIENCY: 1.0,        // 吞噬质量转化率默认 100%
-  MASS_LOWER_LIMIT_PERCENT: 0.5, // 质量下限保护比例 (50%)
+  // 冲刺质量下限比例：下限 = max(初始质量, 当前等级升级阈值) × 此比例，
+  // 见 getDashMinMass。之前是绝对值 INITIAL_MASS×50%=50，高等级长按冲刺
+  // 能把自己烧回蝌蚪大小。
+  MASS_LOWER_LIMIT_PERCENT: 0.5,
 
   // 狂热连击系统
   COMBO_MAX: 15,
@@ -24,15 +27,13 @@ export const GAME_CONFIG = {
   FRENZY_DURATION_MS: 5000,
   FRENZY_EAT_RADIUS_MULTIPLIER: 1.5, // 狂热时吞噬半径 ×1.5
 
-  // 实体密度与上限
+  // 实体密度上限。猎物/竞品/掠食者的上限随等级动态变化，公式在
+  // spawnSystem 里（掠食者最高 16、竞品最高 30、猎物 25–60），
+  // 这里不再放一份没人读的静态上限，免得改了不生效还误导调参。
   MAX_PLANKTON: 60,
-  MAX_PREY: 60,
-  MAX_COMPETITOR: 20,
-  MAX_PREDATOR: 8,
 
-  // 实体相对玩家的半径范围比例
-  PLANKTON_RADIUS_RATIO_MIN: 0.05,
-  PLANKTON_RADIUS_RATIO_MAX: 0.10,
+  // 实体相对玩家的半径范围比例（浮游生物的比例随阶段不同，
+  // 写在 spawnSystem 的 resolveSpawnParams 里）
   PREY_RADIUS_RATIO_MIN: 0.15,
   PREY_RADIUS_RATIO_MAX: 0.50,
   COMPETITOR_RADIUS_RATIO_MIN: 0.70,
@@ -53,18 +54,14 @@ export const GAME_CONFIG = {
   // 视野与生成边界 (基于相机视口对角线)
   SPAWN_INNER_DIAGONAL_RATIO: 0.6,
   SPAWN_OUTER_DIAGONAL_RATIO: 1.0,
-  SPAWN_CHECK_DIAGONAL_RATIO: 1.5,
   RECLAIM_DIAGONAL_RATIO: 2.5,
-
-  // 空间哈希网格
-  INITIAL_CELL_SIZE: 20, // 初始格子大小，会根据玩家半径动态计算 (玩家半径 * 4)
 
   // 突变卡池配置
   MUTATION_POOL: [
     {
       id: "mut_shield",
       name: "骨化重甲",
-      description: "抵御一次致命撕咬，消耗 1 层。触发后清空该次伤害并击退攻击者，获得 1000ms 无敌帧。",
+      description: "抵御一次致命撕咬，消耗 1 层。触发后清空该次伤害并击退攻击者，获得 1800ms 无敌帧。",
       weight: 30,
       isStackable: true,
     },
@@ -159,4 +156,14 @@ export const getLevelUpThreshold = (level: number): number => {
     threshold *= (2.0 + 0.25 * i);
   }
   return Math.round(threshold);
+};
+
+// 冲刺质量下限：max(初始质量, 当前等级阈值) × MASS_LOWER_LIMIT_PERCENT。
+// 按当前等级算，高等级冲刺最多烧掉本级进度的一半，不会缩回蝌蚪大小。
+// movementSystem 的衰减钳制和 store 里 setDashing 的禁止条件共用此公式。
+export const getDashMinMass = (evolutionLevel: number): number => {
+  return (
+    Math.max(GAME_CONFIG.INITIAL_MASS, getLevelUpThreshold(evolutionLevel)) *
+    GAME_CONFIG.MASS_LOWER_LIMIT_PERCENT
+  );
 };

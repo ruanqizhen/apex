@@ -5,6 +5,12 @@ import { SPECIES_COUNT_MAP } from '../../render/fishSpecies';
 
 let entityIdCounter = 0;
 let flockIdCounter = 0;
+// 上次道具生成时的逻辑时钟。道具每 5 秒最多刷一个，用时间戳判断，
+// 不要用「跨过 5 秒边界」——生成检查本身有 300ms 间隔门，两个网格
+// 不对齐时边界 tick 会被间隔门吞掉，实际变成约 15 秒才刷一个。
+// 时钟每局从 0 重新开始：时间戳大于当前时钟说明是上一局的残留，
+// 视为可刷（见下方判断）。
+let lastItemSpawnAt = -Infinity;
 
 interface TypeCounts {
   plankton: number;
@@ -44,7 +50,13 @@ function resolveSpawnParams(
   let perceptionRadius = 0;
   let baseSpeed = 0.08;
 
-  if (player.evolutionLevel <= 1) {
+  if (type === EntityType.Item) {
+    // 道具半径随玩家体型缩放并钳制：之前固定 14，Lvl 0 时比玩家还大，
+    // Lvl 8+ 时小得几乎看不见。baseSpeed 为 0，静止漂移（aiSystem 也跳过）。
+    radius = Math.max(8, Math.min(30, player.radius * 0.45));
+    perceptionRadius = 0;
+    baseSpeed = 0;
+  } else if (player.evolutionLevel <= 1) {
     if (type === EntityType.Plankton) {
       radius = playerInitialRadius * (0.20 + Math.random() * 0.15);
       perceptionRadius = 0;
@@ -123,6 +135,10 @@ export function spawnSystem(
   const initialPlayerRadius = getRadiusFromMass(GAME_CONFIG.INITIAL_MASS);
   const level = player.evolutionLevel;
 
+  // 实体上限的实际口径在这里（gameConfig 里没有对应的静态上限）：
+  // Lvl 0/1 刻意压低密度保护新手；Lvl 2 起掠食者 2→16、竞品 8→30
+  // 随等级线性增加，猎物 60→25 递减（后期食物相对体型变小，
+  // 靠吃大鱼长肉）。浮游生物上限读 GAME_CONFIG.MAX_PLANKTON。
   let dynamicMaxPredators = 0;
   let dynamicMaxPrey = 60;
   let dynamicMaxCompetitors = 5;
@@ -150,7 +166,9 @@ export function spawnSystem(
       const candidatePos = getRandomInRing(player.position, spawnInner, spawnOuter);
       if (Math.hypot(candidatePos.x - player.position.x, candidatePos.y - player.position.y) < radius + player.radius) continue;
       let overlap = false;
-      const nearbyIds = state.spatialHash.queryNearby(candidatePos, radius * 2.0);
+      // 查询半径要罩得住「中心在远处、身体伸过来」的大鱼：掠食者半径
+      // 最高约玩家 2.5 倍（Lvl 0-1 更高），只查 radius*2 会漏检。
+      const nearbyIds = state.spatialHash.queryNearby(candidatePos, radius + player.radius * 3.0);
       for (let j = 0; j < nearbyIds.length; j++) {
         const other = state.entities.get(nearbyIds[j]);
         if (other && other.isAlive) {
@@ -194,7 +212,24 @@ export function spawnSystem(
   };
 
   const trySpawnFlock = (flockId: string, count: number): number => {
-    const centerPos = getRandomInRing(player.position, spawnInner, spawnOuter);
+    // 基本重叠检查：鱼群中心附近已有大鱼就换个位置重试，
+    // 几次都撞上就放弃（返回 0，调用处回退到单体生成）。
+    // 之前完全不查，整群可能直接刷进掠食者身体里。
+    let centerPos: Vector2 | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const candidate = getRandomInRing(player.position, spawnInner, spawnOuter);
+      let blocked = false;
+      const nearbyIds = state.spatialHash.queryNearby(candidate, player.radius * 3.0);
+      for (let j = 0; j < nearbyIds.length; j++) {
+        const other = state.entities.get(nearbyIds[j]);
+        if (other && other.isAlive) {
+          const d = Math.hypot(candidate.x - other.position.x, candidate.y - other.position.y);
+          if (d < other.radius + player.radius * 0.5) { blocked = true; break; }
+        }
+      }
+      if (!blocked) { centerPos = candidate; break; }
+    }
+    if (!centerPos) return 0;
     const sharedSpeciesIndex = Math.floor(Math.random() * (SPECIES_COUNT_MAP[EntityType.Prey] || 1));
     let spawnedCount = 0;
     for (let i = 0; i < count; i++) {
@@ -249,12 +284,19 @@ export function spawnSystem(
   if (preyCount < dynamicMaxPrey) {
     const batchSize = Math.min(dynamicMaxPrey - preyCount, 5);
     for (let i = 0; i < batchSize; i++) {
-      if (Math.random() < 0.4 && preyCount + 4 <= dynamicMaxPrey) {
-        const flockSize = 3 + Math.floor(Math.random() * 3);
+      // 先定实际群大小再判断上限：之前守卫写死 +4，群大小可达 5，
+      // 能超上限 1 条。
+      const flockSize = 3 + Math.floor(Math.random() * 3);
+      if (Math.random() < 0.4 && preyCount + flockSize <= dynamicMaxPrey) {
         const flockId = "flock_" + (flockIdCounter++);
         const spawned = trySpawnFlock(flockId, flockSize);
-        preyCount += spawned;
-        i += spawned - 1;
+        if (spawned > 0) {
+          preyCount += spawned;
+          i += spawned - 1;
+        } else if (trySpawnSingle(EntityType.Prey)) {
+          // 鱼群中心几次都撞上大鱼，回退单体生成
+          preyCount++;
+        }
       } else {
         if (trySpawnSingle(EntityType.Prey)) preyCount++;
       }
@@ -274,10 +316,15 @@ export function spawnSystem(
   }
 
   if (itemCount < 3) {
-    const prev5s = Math.floor(prevClock / 5000);
-    const curr5s = Math.floor(state.logicalClockMs / 5000);
-    if (curr5s > prev5s) {
-      if (trySpawnSingle(EntityType.Item)) itemCount++;
+    // 距上次道具生成满 5 秒才刷下一个；lastItemSpawnAt 大于当前时钟
+    // 说明是上一局残留（时钟每局从 0 开始），同样视为可刷。
+    // 生成失败（没找到不重叠位置）不更新时间戳，下个检查周期重试。
+    const sinceLastItem = state.logicalClockMs - lastItemSpawnAt;
+    if (sinceLastItem >= 5000 || lastItemSpawnAt > state.logicalClockMs) {
+      if (trySpawnSingle(EntityType.Item)) {
+        itemCount++;
+        lastItemSpawnAt = state.logicalClockMs;
+      }
     }
   }
 }

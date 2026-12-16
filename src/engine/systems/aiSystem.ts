@@ -27,6 +27,11 @@ function giveUpChase(entity: AIEntity, player: WorldState['player'], clock: numb
   };
 }
 
+// 本系统只计算各实体的 velocity（每 tick 位移），不做位置积分；
+// 真正的位移在 movementSystem 里统一乘 dt/TICK_MS，
+// 所以 Kill Cam 慢动作（dt×0.3）对玩家、AI、剑鱼冲撞、逃跑、鱼群
+// 全部生效，不需要在这里逐个缩放。dt 在本系统只用于计时口径
+// （浮游生物换向间隔），不要拿它缩放速度，否则会双重缩放。
 export function aiSystem(state: WorldState, dt: number) {
   const player = state.player;
   const isPlayerAlive = player.isAlive;
@@ -37,12 +42,17 @@ export function aiSystem(state: WorldState, dt: number) {
   // 顶级掠食者对玩家的感知范围每层 -15%，乘算
   const predatorPerceptionMultiplier = Math.pow(0.85, perceptionStacks);
 
-  // 预计算 ink_cloud 列表，避免 O(n*m) 全扫
+  // 预计算 ink_cloud 列表，避免 O(n*m) 全扫。判定半径与 movementSystem
+  // 一致：粒子 meta 里是固定 120，按玩家体型放大到至少 player.radius*2.5。
   const inkClouds: { x: number; y: number; radius: number }[] = [];
   for (let i = 0; i < state.particles.length; i++) {
     const p = state.particles[i];
     if (p.kind === 'ink_cloud') {
-      inkClouds.push({ x: p.position.x, y: p.position.y, radius: p.meta?.radius || 120 });
+      inkClouds.push({
+        x: p.position.x,
+        y: p.position.y,
+        radius: Math.max(p.meta?.radius || 120, player.radius * 2.5),
+      });
     }
   }
 
@@ -67,6 +77,7 @@ export function aiSystem(state: WorldState, dt: number) {
   state.entities.forEach((entity) => {
     if (!entity.isAlive) return;
     if (entity.type === EntityType.Gem) return; // 宝石无 AI 行为
+    if (entity.type === EntityType.Item) return; // 道具静止漂移，不走 Wander 游走
 
     // 检查冰冻状态
     const isFrozen = entity.frozenUntil !== undefined && entity.frozenUntil !== null && entity.frozenUntil > clock;
