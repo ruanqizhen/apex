@@ -30,7 +30,10 @@ export function consumptionSystem(
   }
 
   // 2. 收集所有与玩家可能接触的实体
-  const nearbyIds = state.spatialHash.queryNearby(player.position, player.radius * 3.0);
+  // 查询半径要覆盖最大判定距离：狂热时可吃 reach = player.radius*1.5 + entity.radius，
+  // 掠食者半径可达玩家约 2.5 倍，致命 reach = player.radius + 2.5*player.radius；
+  // 空间哈希只按实体中心存格子，查太小会漏掉中心在包围盒外的大鱼。
+  const nearbyIds = state.spatialHash.queryNearby(player.position, player.radius * 4.5);
 
   const eatableCandidates: AIEntity[] = [];
   const lethalPredators: AIEntity[] = [];
@@ -40,22 +43,29 @@ export function consumptionSystem(
     if (!entity || !entity.isAlive) continue;
 
     const dist = Math.hypot(entity.position.x - player.position.x, entity.position.y - player.position.y);
-    const reach = player.radius + entity.radius * eatEngulfMultiplier;
+    // 巨口/狂热乘数放大的是玩家的吞噬半径；致命判定不吃乘数，
+    // 否则狂热时掠食者隔更远就能咬死玩家，与突变描述相反。
+    const eatReach = player.radius * eatEngulfMultiplier + entity.radius;
+    const lethalReach = player.radius + entity.radius;
 
-    if (dist < reach) {
-      if (player.evolutionLevel <= 1) {
-        if (entity.type === EntityType.Plankton || entity.type === EntityType.Item) {
-          eatableCandidates.push(entity);
-        } else if (entity.type === EntityType.Prey || entity.type === EntityType.Competitor || entity.type === EntityType.Predator) {
-          lethalPredators.push(entity);
-        }
-      } else {
-        if (entity.type === EntityType.Gem || entity.radius <= player.radius || entity.type === EntityType.Plankton || entity.type === EntityType.Prey || entity.type === EntityType.Item) {
-          eatableCandidates.push(entity);
-        }
-        else if (entity.type === EntityType.Predator && player.radius < entity.radius * GAME_CONFIG.PREDATOR_LETHAL_THRESHOLD) {
-          lethalPredators.push(entity);
-        }
+    if (player.evolutionLevel <= 1) {
+      if (entity.type === EntityType.Plankton || entity.type === EntityType.Item) {
+        if (dist < eatReach) eatableCandidates.push(entity);
+      } else if (entity.type === EntityType.Prey || entity.type === EntityType.Competitor || entity.type === EntityType.Predator) {
+        if (dist < lethalReach) lethalPredators.push(entity);
+      }
+    } else {
+      // Prey 与竞品/掠食者同口径：比玩家大就吃不动；
+      // Plankton/Item/Gem 无条件可吃。
+      const isEatable =
+        entity.type === EntityType.Gem ||
+        entity.type === EntityType.Plankton ||
+        entity.type === EntityType.Item ||
+        entity.radius <= player.radius;
+      if (isEatable) {
+        if (dist < eatReach) eatableCandidates.push(entity);
+      } else if (entity.type === EntityType.Predator && player.radius < entity.radius * GAME_CONFIG.PREDATOR_LETHAL_THRESHOLD) {
+        if (dist < lethalReach) lethalPredators.push(entity);
       }
     }
   }
@@ -68,11 +78,10 @@ export function consumptionSystem(
     if (!entity.isAlive) continue;
 
     const dist = Math.hypot(entity.position.x - player.position.x, entity.position.y - player.position.y);
-    const reach = player.radius + entity.radius * eatEngulfMultiplier;
+    const reach = player.radius * eatEngulfMultiplier + entity.radius;
 
     if (dist < reach) {
       entity.isAlive = false;
-      state.actions?.onEat?.();
 
       if (entity.type === EntityType.Item) {
         SoundManager.playItemPickup();
@@ -260,7 +269,6 @@ export function consumptionSystem(
       const nx = dist > 0.001 ? dx / dist : 1;
       const ny = dist > 0.001 ? dy / dist : 0;
 
-      const prevPlayerPos = { ...player.position };
       const prevPredatorPos = { ...predator.position };
 
       // 强力弹开我方小鱼（弹射到安全距离外）
@@ -276,9 +284,10 @@ export function consumptionSystem(
       predator.velocity = { x: -nx * predator.baseSpeed * 1.5, y: -ny * predator.baseSpeed * 1.5 };
       predator.frozenUntil = clock + 1200;
       predator.chargePhase = 'stunned';
+      predator.chargeTimer = clock + 1200;
 
-      // 立即同步更新空间哈希网格位置
-      state.spatialHash.update(player, prevPlayerPos);
+      // 立即同步更新空间哈希网格位置（玩家从未入哈希，不要对玩家调 update，
+      // 否则会把 player id 塞进格子且位置永不更新）
       state.spatialHash.update(predator, prevPredatorPos);
 
       // 产生撞击护盾破裂爆碎粒子特效
