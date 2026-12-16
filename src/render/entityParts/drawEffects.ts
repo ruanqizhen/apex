@@ -41,23 +41,27 @@ export function drawFreezeOverlay(
 // ══════════════════════════════════════════════
 //  剑鱼眩晕打转小星星
 // ══════════════════════════════════════════════
-export function drawStunStars(ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, clockMs: number) {
+export function drawStunStars(
+  ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, clockMs: number
+) {
+  // 尺寸按半径缩放：之前固定 12 世界单位，玩家/相机缩放后相对大小漂移
+  const orbitR = radius * 0.35;
   ctx.save();
-  ctx.translate(bodyLen * 0.25, -bodyHeight - 12);
+  ctx.translate(bodyLen * 0.25, -bodyHeight - orbitR);
   const rot = clockMs * 0.007;
   ctx.rotate(rot);
 
   ctx.fillStyle = '#fbbf24';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1;
+  ctx.lineWidth = Math.max(0.6, radius * 0.03);
 
   for (let i = 0; i < 3; i++) {
     const angle = (i / 3) * Math.PI * 2;
-    const sx = Math.cos(angle) * 12;
-    const sy = Math.sin(angle) * 12;
+    const sx = Math.cos(angle) * orbitR;
+    const sy = Math.sin(angle) * orbitR;
 
     ctx.beginPath();
-    ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+    ctx.arc(sx, sy, radius * 0.09, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -126,7 +130,7 @@ export function drawShieldSpines(ctx: CanvasRenderingContext2D, bodyLen: number,
   ctx.save();
   ctx.fillStyle = '#f59e0b';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.0;
+  ctx.lineWidth = Math.max(0.6, radius * 0.03);
   ctx.shadowBlur = radius * 0.18;
   ctx.shadowColor = '#fbbf24';
 
@@ -354,7 +358,6 @@ export function drawShieldAura(
 export function drawPlayerEffects(
   ctx: CanvasRenderingContext2D,
   player: Player,
-  _species: FishSpecies,
   bodyLen: number,
   bodyHeight: number,
   radius: number,
@@ -373,7 +376,9 @@ export function drawPlayerEffects(
     ctx.beginPath();
     for (let i = 0; i < 4; i++) {
       const angle = (i / 4) * Math.PI * 2 + clockMs * 0.0015;
-      const startDist = radius * 3.5 * magnetPulse;
+      // 光线长度对齐实际吸引范围（movementSystem: radius*6+120），
+      // 之前只画到 radius*3.5，视觉低估约一半
+      const startDist = (radius * 6 + 120) * magnetPulse;
       const endDist = radius * 1.1;
       const sx = Math.cos(angle) * startDist;
       const sy = Math.sin(angle) * startDist;

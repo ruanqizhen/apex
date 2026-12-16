@@ -42,6 +42,24 @@ function hashSeed(id: string): number {
   return h;
 }
 
+// 变色巨乌贼（掠食者 speciesIndex 3）的隐形透明度：远距离 0.05，
+// 150-250 内线性显形，追击/攻击时至少 0.7。非乌贼返回 null。
+// CanvasRenderer 的威胁圈/小地图/危险箭头共用同一判断，
+// 否则鱼隐形了、标记还全亮，隐形机制等于没做。
+export function squidStealthAlpha(entity: AIEntity, player: Player): number | null {
+  if (entity.type !== EntityType.Predator || entity.speciesIndex !== 3) return null;
+  let alpha = 1.0;
+  if (player.isAlive) {
+    const dist = Math.hypot(entity.position.x - player.position.x, entity.position.y - player.position.y);
+    if (dist > 250) alpha = 0.05;
+    else if (dist >= 150) alpha = 0.05 + 0.95 * (1 - (dist - 150) / 100);
+  }
+  if (entity.aiState === 'pursue' || entity.aiState === 'attack') {
+    alpha = Math.max(alpha, 0.7);
+  }
+  return alpha;
+}
+
 function wrappedAngleDelta(a: number, b: number): number {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -102,15 +120,32 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     if (lvl <= 1) {
       drawTadpole(ctx, player, radius, logicalClockMs);
     } else {
+      // 与主线管线同一套部件：之前这里是简化画法（缺嘴/胸鳍/阶段特征等），
+      // 死亡瞬间鱼会 visibly 变样。
       const pSpecies = getPlayerStageSpecies(getSpecies(type, 0), lvl);
       const aspect = pSpecies.bodyAspect;
       const bodyLen = radius * aspect;
       const bodyHeight = radius * (2.0 / (aspect * 0.5 + 0.5)) * 0.5;
       const bodyPath = createBodyPath(bodyLen, bodyHeight, 0, false);
+      // 被吸入时张嘴挣扎：吸入中段张得最大
+      const deathMouthOpen = Math.sin(t * Math.PI) * 0.8;
       drawTail(ctx, pSpecies, bodyLen, bodyHeight, radius, 0, logicalClockMs, lvl, false, false);
+      if (lvl >= 8) {
+        drawSecondaryFins(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
+      }
       drawDorsalFin(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, lvl, false);
       drawBody(ctx, pSpecies, bodyLen, bodyHeight, type, player, bodyPath);
-      drawPattern(ctx, pSpecies, bodyLen, bodyHeight, radius, bodyPath, lvl);
+      if (player.shieldActive) {
+        drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
+      }
+      drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, lvl >= 8);
+      if (lvl >= 6) {
+        drawLateralLine(ctx, bodyLen, bodyHeight, radius, 0, state.camera.scale);
+      }
+      drawPattern(ctx, pSpecies, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
+      drawPectoralFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, 1, lvl, false);
+      drawMouth(ctx, pSpecies, bodyLen, bodyHeight, radius, deathMouthOpen, type);
+      drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs, deathMouthOpen);
       drawEye(ctx, pSpecies, bodyLen, bodyHeight, radius, lvl, logicalClockMs, hashSeed(entity.id), 1);
     }
     ctx.restore();
@@ -166,20 +201,10 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     species = getPlayerStageSpecies(species, lvl);
   }
 
-  // 变色巨乌贼隐形
-  if (type === EntityType.Predator && speciesIndex === 3) {
-    let targetAlpha = 1.0;
-    const pObj = state.player;
-    if (pObj.isAlive) {
-      const dist = Math.hypot(entity.position.x - pObj.position.x, entity.position.y - pObj.position.y);
-      if (dist > 250) targetAlpha = 0.05;
-      else if (dist >= 150) targetAlpha = 0.05 + 0.95 * (1 - (dist - 150) / 100);
-    }
-    const aiE = entity as AIEntity;
-    if (aiE.aiState === 'pursue' || aiE.aiState === 'attack') {
-      targetAlpha = Math.max(targetAlpha, 0.7);
-    }
-    ctx.globalAlpha = targetAlpha;
+  // 变色巨乌贼隐形（判定与 CanvasRenderer 的标记共用 squidStealthAlpha）
+  const stealthAlpha = squidStealthAlpha(entity as AIEntity, state.player);
+  if (stealthAlpha !== null) {
+    ctx.globalAlpha = stealthAlpha;
   }
 
   // Lvl 0-1 小蝌蚪特殊渲染（保留内联，因其与主分支逻辑强耦合且自成一体）
@@ -207,6 +232,11 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   // 加速拉伸：速度在增加时身体沿前进方向拉长、变扁一点，减速时回弹。
   const basePhase = logicalClockMs * 0.012 * species.swimFrequency * freqMul;
   let motion = renderMotionById.get(entity.id);
+  if (motion && logicalClockMs >= motion.lastClock) {
+    // LRU：命中时刷新顺序，淘汰的是最久没画的，而不是最早插入的活跃老鱼
+    renderMotionById.delete(entity.id);
+    renderMotionById.set(entity.id, motion);
+  }
   if (!motion || logicalClockMs < motion.lastClock) {
     motion = { phase: basePhase, lastClock: logicalClockMs, prevFacing: entity.facing, prevSpeed: speed };
     renderMotionById.set(entity.id, motion);
@@ -245,7 +275,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   let mouthOpen = 0;
   if (isPlayer) {
     const msSinceEat = logicalClockMs - player!.comboLastEatAt;
-    if (msSinceEat >= 0 && msSinceEat < 350) {
+    if (player!.comboLastEatAt > 0 && msSinceEat >= 0 && msSinceEat < 350) {
       const t = msSinceEat / 350;
       gulpScale = 1.0 + Math.sin(t * Math.PI) * 0.22;
       mouthOpen = Math.pow(Math.sin(t * Math.PI), 0.7) * 1.3;
@@ -276,7 +306,9 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   const bodyLen = radius * aspect * gulpScale * stretch;
   const bodyHeight = radius * (2.0 / (aspect * 0.5 + 0.5)) * 0.5 * gulpScale * (1 - (stretch - 1) * 0.5);
 
-  ctx.shadowBlur = isPlayer ? 0 : radius * 0.35;
+  // shadowBlur 是 Canvas 最贵的绘制状态之一：只给屏上够大的鱼开，
+  // 小鱼的辉光在屏上本来也看不出来。
+  ctx.shadowBlur = !isPlayer && radius * state.camera.scale > 24 ? radius * 0.35 : 0;
   ctx.shadowColor = species.glowColor;
 
   drawTail(ctx, species, bodyLen, bodyHeight, radius, tailSwing, logicalClockMs, lvl, isEntityFrozen, isStunned, speedFactor);
@@ -299,13 +331,16 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   // 鳞片：屏上够大的鱼都有淡鳞，Lvl 8+ 玩家仍用原来的黄金龙鳞
   drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && lvl >= 8);
   if (lvl >= 6) {
-    drawLateralLine(ctx, bodyLen, bodyHeight, radius, bodyWave);
+    drawLateralLine(ctx, bodyLen, bodyHeight, radius, bodyWave, state.camera.scale);
   }
 
-  drawPattern(ctx, species, bodyLen, bodyHeight, radius, bodyPath, lvl);
+  drawPattern(ctx, species, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
   drawPectoralFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, speedFactor, lvl, isEntityFrozen);
 
-  if (!isSpearfish) {
+  // 剑鱼平时不画嘴（长吻），但死亡过场里当杀手时要张嘴吞食
+  const isDeathKiller =
+    state.status === 'death_animation' && state.deathCinematic?.killerId === entity.id;
+  if (!isSpearfish || isDeathKiller) {
     drawMouth(ctx, species, bodyLen, bodyHeight, radius, mouthOpen, type);
   }
 
@@ -313,12 +348,14 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawMagnetAntennae(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
   }
 
-  drawEye(ctx, species, bodyLen, bodyHeight, radius, lvl, logicalClockMs, hashSeed(entity.id), speedFactor);
-
-  // 每段一个专属特征：鱼宝宝腮红 / 掠食者怒眉獠牙 / 利维坦头冠刺+炽目
+  // 每段一个专属特征：鱼宝宝腮红 / 掠食者怒眉獠牙 / 利维坦头冠刺+炽目。
+  // 画在眼睛之前：利维坦炽目光晕在眼睛下层，不再糊住眼睛；
+  // 腮红/怒眉/头冠在眼睛下层也无碍（怒眉在眼上方，不重叠）。
   if (isPlayer) {
-    drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs);
+    drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs, mouthOpen);
   }
+
+  drawEye(ctx, species, bodyLen, bodyHeight, radius, lvl, logicalClockMs, hashSeed(entity.id), speedFactor);
 
   if (type === EntityType.Predator) {
     drawPredatorDecor(ctx, species, bodyLen, bodyHeight, radius, speciesIndex, logicalClockMs, aiEntity.aiState);
@@ -344,10 +381,10 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawFreezeOverlay(ctx, bodyLen, bodyHeight, radius, bodyPath);
   }
   if (isStunned) {
-    drawStunStars(ctx, bodyLen, bodyHeight, logicalClockMs);
+    drawStunStars(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
   }
   if (isPlayer) {
-    drawPlayerEffects(ctx, player!, species, bodyLen, bodyHeight, radius, logicalClockMs, bodyPath);
+    drawPlayerEffects(ctx, player!, bodyLen, bodyHeight, radius, logicalClockMs, bodyPath);
   }
 
   ctx.restore();
@@ -361,7 +398,7 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   const msSinceEat = logicalClockMs - player.comboLastEatAt;
   let gulpScale = 1.0;
   let mouthOpen = 0;
-  if (msSinceEat >= 0 && msSinceEat < 350) {
+  if (player.comboLastEatAt > 0 && msSinceEat >= 0 && msSinceEat < 350) {
     const t = msSinceEat / 350;
     gulpScale = 1.0 + Math.sin(t * Math.PI) * 0.22;
     mouthOpen = Math.pow(Math.sin(t * Math.PI), 0.7) * 1.3;

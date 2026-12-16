@@ -154,7 +154,8 @@ export function drawParticles(
     }     else if (p.kind === 'shield_break') {
       const isBubble = p.meta?.isBubble === 1;
       const count = 12;
-      const maxDist = 55;
+      // 扩散距离按玩家半径缩放（小体型时保持原来的 55）
+      const maxDist = Math.max(55, (playerRadius ?? 30) * 1.8);
       const dist = progress * maxDist;
       
       if (isBubble) {
@@ -204,7 +205,7 @@ export function drawParticles(
     else if (p.kind === 'item_pickup') {
       // 道具捡起爆发星芒粒子效果
       const count = 16;
-      const dist = progress * 45;
+      const dist = progress * Math.max(45, (playerRadius ?? 30) * 1.5);
       const colorType = p.meta?.colorType ?? 0;
       let color = 'rgba(251, 191, 36, '; // 默认黄色 (Shield)
       if (colorType === 0) color = 'rgba(244, 63, 94, '; // 磁铁玫瑰红

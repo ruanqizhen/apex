@@ -109,7 +109,9 @@ export function drawGem(ctx: CanvasRenderingContext2D, entity: AIEntity, clock: 
   }
 
   ctx.save();
-  ctx.globalAlpha = alpha;
+  // 过期帧 remaining 为负时 alpha 变负，赋给 globalAlpha 会被 Canvas 忽略、
+  // 保持 1，宝石回收前闪一帧全亮；钳到 [0,1]
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.rotate(rotation);
 
   // 发光效果

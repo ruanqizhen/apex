@@ -75,8 +75,10 @@ export function getPlayerStageHue(lvl: number): number {
 }
 
 // ──────────────────────────────────────────────
-// 每段一个专属特征，画在眼/嘴之后、掠食者装饰之前。
+// 每段一个专属特征，画在嘴之后、眼睛之前（炽目光晕在眼睛下层）。
 // 坐标系和主渲染管线一致：原点在鱼身中心，+x 是头朝向。
+// mouthOpen：阶段 3 的闭嘴獠牙只在闭嘴时画，张嘴时嘴内已有牙齿，
+// 两处一起画会重复。
 // ──────────────────────────────────────────────
 export function drawPlayerStageFeatures(
   ctx: CanvasRenderingContext2D,
@@ -84,7 +86,8 @@ export function drawPlayerStageFeatures(
   bodyLen: number,
   bodyHeight: number,
   radius: number,
-  clockMs: number
+  clockMs: number,
+  mouthOpen: number = 0
 ) {
   if (stage === 1) {
     // 鱼宝宝腮红：和蝌蚪同一套“可爱脸”，头两侧各一团粉色
@@ -115,7 +118,9 @@ export function drawPlayerStageFeatures(
     ctx.stroke();
     ctx.restore();
 
-    // 掠食者獠牙：闭嘴时嘴角也露两颗小尖牙，不用张嘴就知道它咬人
+    // 掠食者獠牙：闭嘴时嘴角也露两颗小尖牙，不用张嘴就知道它咬人；
+    // 张嘴时不画，嘴内牙齿已经在 drawMouth 里了
+    if (mouthOpen > 0.05) return;
     const noseX = bodyLen * 0.55;
     ctx.save();
     ctx.fillStyle = '#f5f5f5';

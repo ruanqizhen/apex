@@ -6,8 +6,15 @@ import { FishSpecies } from '../fishSpecies';
 // ══════════════════════════════════════════════
 export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, species: FishSpecies, clockMs: number) {
   const r = entity.radius;
-  const pulse = 0.7 + 0.3 * Math.sin(clockMs * 0.004 * species.swimFrequency);
-  const drift = Math.sin(clockMs * 0.003) * r * 0.3;
+  // 每只浮游生物按 id 哈希错开相位：之前全种群共用同一时钟，
+  // 所有同种个体整齐划一地呼吸漂移
+  let seed = 0;
+  for (let i = 0; i < entity.id.length; i++) {
+    seed = (seed * 31 + entity.id.charCodeAt(i)) | 0;
+  }
+  const t = clockMs + (Math.abs(seed) % 6283);
+  const pulse = 0.7 + 0.3 * Math.sin(t * 0.004 * species.swimFrequency);
+  const drift = Math.sin(t * 0.003) * r * 0.3;
 
   // 生物发光晕：发光种先在身后铺一层柔光，深海里浮游生物是光点而不是色块
   if (species.pattern === 'bioluminescent') {
@@ -24,7 +31,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
   }
 
   if (species.bodyShape === 'jellyfish') {
-    const umbrellaPhase = Math.sin(clockMs * 0.005) * 0.25;
+    const umbrellaPhase = Math.sin(t * 0.005) * 0.25;
 
     ctx.fillStyle = species.bodyColor;
     ctx.beginPath();
@@ -39,8 +46,8 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.lineCap = 'round';
     for (let i = 0; i < 5; i++) {
       const tx = (i - 2) * r * 0.22;
-      const tentPhase = Math.sin(clockMs * 0.006 + i * 1.2) * r * 0.4;
-      const tentLen = r * (0.8 + Math.sin(clockMs * 0.003 + i) * 0.3);
+      const tentPhase = Math.sin(t * 0.006 + i * 1.2) * r * 0.4;
+      const tentLen = r * (0.8 + Math.sin(t * 0.003 + i) * 0.3);
       ctx.beginPath();
       ctx.moveTo(tx, r * 0.2);
       ctx.quadraticCurveTo(tx + tentPhase * 0.5, r * 0.2 + tentLen * 0.5 + umbrellaPhase * r, tx + tentPhase, r * 0.2 + tentLen);
@@ -57,7 +64,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.fill();
 
   } else if (species.bodyShape === 'shrimp') {
-    const shrimpBend = Math.sin(clockMs * 0.008) * 0.15;
+    const shrimpBend = Math.sin(t * 0.008) * 0.15;
     ctx.fillStyle = species.bodyColor;
     ctx.beginPath();
     ctx.moveTo(r * 0.8, 0);
@@ -70,7 +77,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.strokeStyle = species.finColor;
     ctx.lineWidth = Math.max(0.2, r * 0.04);
     for (let i = 0; i < 3; i++) {
-      const antPhase = Math.sin(clockMs * 0.007 + i * 2) * r * 0.25;
+      const antPhase = Math.sin(t * 0.007 + i * 2) * r * 0.25;
       ctx.beginPath();
       ctx.moveTo(r * 0.7, (i - 1) * r * 0.12);
       ctx.quadraticCurveTo(r * 1.1, (i - 1) * r * 0.15 + antPhase * 0.3, r * 1.3 + antPhase * 0.2, (i - 1) * r * 0.2 + antPhase);
@@ -91,11 +98,12 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     shrimpGlow.addColorStop(0.3, 'rgba(255, 180, 100, 0.4)');
     shrimpGlow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = shrimpGlow;
-    ctx.globalAlpha = 0.5 * pulse;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * 0.5 * pulse;
     ctx.beginPath();
     ctx.arc(0, r * 0.05, r * 0.9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 1.0;
+    ctx.globalAlpha = prevAlpha;
 
   } else if (species.name === '草履虫') {
     // 绘制草履虫 slipper shape
@@ -110,7 +118,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
 
     // 绘制纤毛 (Cilia)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = Math.max(0.3, r * 0.04);
     for (let angle = 0; angle < Math.PI * 2; angle += 0.15) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
@@ -122,14 +130,14 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
       }
       ctx.beginPath();
       ctx.moveTo(px, py);
-      const swing = Math.sin(clockMs * 0.018 + angle * 7) * r * 0.08;
+      const swing = Math.sin(t * 0.018 + angle * 7) * r * 0.08;
       ctx.lineTo(px + cos * r * 0.28, py + sin * r * 0.28 + swing);
       ctx.stroke();
     }
 
     // 绘制伸缩泡 (Contractile vacuoles)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.lineWidth = 0.6;
+    ctx.lineWidth = Math.max(0.3, r * 0.03);
     const v1x = -r * 0.5;
     const v1y = -r * 0.1;
     const vr = r * 0.15;
@@ -137,7 +145,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.arc(v1x, v1y, vr, 0, Math.PI * 2);
     ctx.stroke();
     for (let j = 0; j < 6; j++) {
-      const va = (j / 6) * Math.PI * 2 + clockMs * 0.003;
+      const va = (j / 6) * Math.PI * 2 + t * 0.003;
       ctx.beginPath();
       ctx.moveTo(v1x + Math.cos(va) * vr, v1y + Math.sin(va) * vr);
       ctx.lineTo(v1x + Math.cos(va) * vr * 1.8, v1y + Math.sin(va) * vr * 1.8);
@@ -154,7 +162,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     // 绘制变形虫 morphing amoeba
     ctx.beginPath();
     const pointsCount = 9;
-    const timePhase = clockMs * 0.003;
+    const timePhase = t * 0.003;
     for (let i = 0; i <= pointsCount; i++) {
       const angle = (i / pointsCount) * Math.PI * 2;
       const wave = Math.sin(timePhase + angle * 3.5) * 0.22 + Math.cos(timePhase * 0.7 - angle * 1.8) * 0.12;
@@ -204,12 +212,12 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.fill();
 
     ctx.strokeStyle = 'rgba(244, 197, 66, 0.85)';
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = Math.max(0.4, r * 0.05);
     ctx.stroke();
 
     // 色素体平行线
     ctx.strokeStyle = 'rgba(180, 83, 9, 0.6)';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = Math.max(0.4, r * 0.06);
     ctx.beginPath();
     ctx.moveTo(-r * 1.5, -r * 0.06); ctx.lineTo(r * 1.5, -r * 0.06);
     ctx.moveTo(-r * 1.5, r * 0.06); ctx.lineTo(r * 1.5, r * 0.06);
@@ -217,7 +225,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
 
     // 横向肋纹 (Diatom markings)
     ctx.strokeStyle = 'rgba(244, 197, 66, 0.3)';
-    ctx.lineWidth = 0.5;
+    ctx.lineWidth = Math.max(0.25, r * 0.025);
     ctx.beginPath();
     for (let x = -r * 1.8; x <= r * 1.8; x += r * 0.3) {
       ctx.moveTo(x, -r * 0.12);
@@ -232,9 +240,9 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
 
     // 放射芒刺
     ctx.strokeStyle = 'rgba(34, 197, 94, 0.65)';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = Math.max(0.4, r * 0.06);
     for (let s = 0; s < 12; s++) {
-      const sa = (s / 12) * Math.PI * 2 + clockMs * 0.001;
+      const sa = (s / 12) * Math.PI * 2 + t * 0.001;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(sa) * outerR * 1.4, Math.sin(sa) * outerR * 1.4);
@@ -252,7 +260,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.fill();
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = Math.max(0.3, r * 0.04);
     ctx.stroke();
     ctx.restore();
 
@@ -262,7 +270,7 @@ export function drawPlankton(ctx: CanvasRenderingContext2D, entity: BaseEntity, 
     ctx.beginPath();
     for (let i = 0; i <= blobPoints; i++) {
       const angle = (i / blobPoints) * Math.PI * 2;
-      const blobR = r * (0.6 + 0.4 * Math.sin(angle * 3 + clockMs * 0.003)) * pulse;
+      const blobR = r * (0.6 + 0.4 * Math.sin(angle * 3 + t * 0.003)) * pulse;
       const bx = Math.cos(angle) * blobR;
       const by = Math.sin(angle) * blobR + drift * 0.3;
       if (i === 0) ctx.moveTo(bx, by);
