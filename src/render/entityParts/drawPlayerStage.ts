@@ -66,9 +66,9 @@ export interface PlayerLook {
 // 蝌蚪→幼鱼苗（Lvl 2）是圆身大眼半透明扇尾的过渡形态，
 // 不再一步变成完整小鱼；后面每级也都有看得见的变化。
 const LOOK_KEYFRAMES: Record<number, PlayerLook> = {
-  2: { bodyAspect: 0.95, eyeSize: 0.235, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.15, hue: 50, finScale: 0.45, finAlpha: 0.45, blush: 1, brow: 0, fang: 0, crown: 0 },
-  3: { bodyAspect: 1.12, eyeSize: 0.22, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 0.92, hue: 48.5, finScale: 0.62, finAlpha: 0.58, blush: 0.85, brow: 0, fang: 0, crown: 0 },
-  4: { bodyAspect: 1.32, eyeSize: 0.20, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 0.95, hue: 47, finScale: 0.8, finAlpha: 0.66, blush: 0.45, brow: 0, fang: 0, crown: 0 },
+  2: { bodyAspect: 0.82, eyeSize: 0.25, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.3, hue: 46, finScale: 0.32, finAlpha: 0.36, blush: 1, brow: 0, fang: 0, crown: 0 },
+  3: { bodyAspect: 0.98, eyeSize: 0.235, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.08, hue: 47, finScale: 0.48, finAlpha: 0.46, blush: 0.95, brow: 0, fang: 0, crown: 0 },
+  4: { bodyAspect: 1.24, eyeSize: 0.205, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 0.98, hue: 47.5, finScale: 0.72, finAlpha: 0.6, blush: 0.6, brow: 0, fang: 0, crown: 0 },
   5: { bodyAspect: 1.46, eyeSize: 0.185, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 1.0, hue: 45, finScale: 0.95, finAlpha: 0.72, blush: 0.15, brow: 0.1, fang: 0, crown: 0 },
   6: { bodyAspect: 1.58, eyeSize: 0.175, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 38, finScale: 1.05, finAlpha: 0.75, blush: 0, brow: 0.55, fang: 0.5, crown: 0 },
   7: { bodyAspect: 1.70, eyeSize: 0.165, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.12, hue: 30, finScale: 1.12, finAlpha: 0.78, blush: 0, brow: 1, fang: 1, crown: 0 },

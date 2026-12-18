@@ -197,7 +197,7 @@ export function drawLateralLine(
 // ══════════════════════════════════════════════
 export function drawScales(
   ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, clipPath: Path2D,
-  cameraScale: number = 1, strong: boolean = false
+  cameraScale: number = 1, strong: boolean = false, fade: number = 1
 ) {
   const screenLen = bodyLen * cameraScale;
   if (!strong && screenLen < 55) return;
@@ -210,7 +210,7 @@ export function drawScales(
   const rowSpacing = scaleR * 0.92;
   const startX = bodyLen * 0.30;
   const endX = -bodyLen * 0.42;
-  const baseAlpha = ctx.globalAlpha;
+  const baseAlpha = ctx.globalAlpha * fade;
 
   for (let cx = startX, col = 0; cx > endX; cx -= colSpacing, col++) {
     const t = 0.52 - cx / bodyLen;

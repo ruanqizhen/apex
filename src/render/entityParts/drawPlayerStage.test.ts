@@ -61,7 +61,7 @@ describe('getPlayerStageSpecies', () => {
 
 describe('getPlayerStageHue', () => {
   it('hue drifts gradually: pale gold fry, orange-red predator, deep gold leviathan', () => {
-    expect(getPlayerStageHue(2)).toBe(50);
+    expect(getPlayerStageHue(2)).toBe(46);
     expect(getPlayerStageHue(5)).toBe(45);
     expect(getPlayerStageHue(7)).toBe(30);
     expect(getPlayerStageHue(9)).toBe(42);
@@ -88,7 +88,7 @@ describe('continuous morph', () => {
     }
     for (const step of steps) {
       expect(step).toBeGreaterThan(0.05);
-      expect(step).toBeLessThan(0.2);
+      expect(step).toBeLessThan(0.3); // 2-3 级刻意更接近蝌蚪，3->4 稍大一步追回
     }
   });
 

@@ -139,7 +139,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
       if (player.shieldActive) {
         drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
       }
-      drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, morphLevel >= 8);
+      drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, morphLevel >= 8, Math.max(0.15, Math.min(1, (morphLevel - 2.5) / 1.5)));
       if (morphLevel > 5) {
         ctx.save();
         ctx.globalAlpha *= Math.min(1, morphLevel - 5);
@@ -334,7 +334,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
   }
   // 鳞片：屏上够大的鱼都有淡鳞，Lvl 8+ 玩家仍用原来的黄金龙鳞
-  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8);
+  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8, isPlayer ? Math.max(0.15, Math.min(1, (morphLevel - 2.5) / 1.5)) : 1);
   if (morphLevel > 5) {
     ctx.save();
     ctx.globalAlpha *= Math.min(1, morphLevel - 5);
