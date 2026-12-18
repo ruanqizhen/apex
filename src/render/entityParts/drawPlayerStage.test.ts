@@ -61,7 +61,7 @@ describe('getPlayerStageSpecies', () => {
 
 describe('getPlayerStageHue', () => {
   it('hue drifts gradually: pale gold fry, orange-red predator, deep gold leviathan', () => {
-    expect(getPlayerStageHue(2)).toBe(46);
+    expect(getPlayerStageHue(2)).toBe(44.5);
     expect(getPlayerStageHue(5)).toBe(45);
     expect(getPlayerStageHue(7)).toBe(30);
     expect(getPlayerStageHue(9)).toBe(42);

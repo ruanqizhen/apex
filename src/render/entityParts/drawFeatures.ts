@@ -18,7 +18,7 @@ export function drawGillCover(
   bodyLen: number, bodyHeight: number, radius: number, lvl: number
 ) {
   if (lvl <= 1) return;
-  const gillFade = Math.max(0.15, Math.min(1, (lvl - 2) / 1.5)); // 幼鱼苗鳃盖渐显
+  const gillFade = Math.max(0.05, Math.min(1, (lvl - 2.3) / 1.5)); // 幼鱼苗鳃盖渐显
   // 鳃盖缘在全长 t≈0.26 处，弧形凸向尾部
   const topT = 0.24;
   const midT = 0.30;
@@ -227,7 +227,7 @@ export function drawEye(
   ctx.fill();
 
   // 虹膜
-  const irisR = eyeR * (0.84 + 0.04 * Math.max(0, Math.min(1, (lvl - 3) / 2)));
+  const irisR = eyeR * (0.90 - 0.04 * Math.max(0, Math.min(1, (lvl - 2) / 3))); // 幼鱼苗虹膜占满如蝌蚪，成年留一点眼白
   const eyeGrad = ctx.createRadialGradient(irisX, irisY, 0, irisX, irisY, irisR);
   eyeGrad.addColorStop(0, species.eyeColor);
   eyeGrad.addColorStop(0.75, species.eyeColor);

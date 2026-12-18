@@ -212,11 +212,34 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     ctx.globalAlpha = stealthAlpha;
   }
 
-  // Lvl 0-1 小蝌蚪特殊渲染（保留内联，因其与主分支逻辑强耦合且自成一体）
-  if (isPlayer && lvl <= 1) {
+  // 蝌蚪→幼鱼苗交叉淡化：morph 1.65-2.35 之间两套画法叠加淡入淡出，
+  // 不再在 Lvl 2 那一帧整套换画法（圆头橙蝌蚪 -> 小鳞鱼跳变太大）。
+  // 两边参数也已往中间靠（蝌蚪头拉长尾收窄、幼鱼苗圆身大眼膜尾），
+  // 叠加时轮廓接近，不会看成两条鱼重影。
+  const blendRaw = isPlayer ? Math.max(0, Math.min(1, (morphLevel - 1.8) / 0.4)) : 1;
+  const fishBlend = blendRaw * blendRaw * (3 - 2 * blendRaw); // smoothstep
+  if (isPlayer && fishBlend < 1) {
+    ctx.save();
+    ctx.globalAlpha *= 1 - fishBlend;
+    // 蝌蚪整体比幼鱼苗大一圈，淡出时同步缩小、鱼淡入时略放大，
+    // 两边轮廓在中间相遇而不是一大一小重影
+    const tadScale = 1 - 0.22 * fishBlend;
+    ctx.scale(tadScale, tadScale);
     drawTadpole(ctx, player!, radius, logicalClockMs);
     ctx.restore();
-    return;
+    if (fishBlend <= 0) {
+      ctx.restore();
+      return;
+    }
+    ctx.globalAlpha *= fishBlend;
+    const fishScale = 0.88 + 0.12 * fishBlend;
+    ctx.scale(fishScale, fishScale);
+  }
+  // 幼鱼苗身体比蝌蚪头小一圈（同半径下体长 1.45r vs 蝌蚪头宽 2.4r），
+  // Lvl 2 时整体放大 1.25 倍、到 Lvl 4 渐回正常，避免升级瞬间视觉缩水
+  if (isPlayer && morphLevel >= 2 && morphLevel < 4) {
+    const earlyScale = 1 + 0.25 * (1 - (morphLevel - 2) / 2);
+    ctx.scale(earlyScale, earlyScale);
   }
 
   // ── 标准鱼体渲染管线 ──
@@ -334,7 +357,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
   }
   // 鳞片：屏上够大的鱼都有淡鳞，Lvl 8+ 玩家仍用原来的黄金龙鳞
-  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8, isPlayer ? Math.max(0.15, Math.min(1, (morphLevel - 2.5) / 1.5)) : 1);
+  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8, isPlayer ? Math.max(0.05, Math.min(1, (morphLevel - 2.8) / 1.5)) : 1);
   if (morphLevel > 5) {
     ctx.save();
     ctx.globalAlpha *= Math.min(1, morphLevel - 5);
@@ -415,7 +438,7 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   const phase = logicalClockMs * 0.014;
   // 向鱼过渡的进度：Lvl 1 后半程开始长出鱼的特征（头拉长、尾膜收窄、
   // 背鳍芽、眼睛上移），到 Lvl 2 幼鱼苗时不再是突变
-  const toFish = Math.max(0, Math.min(1, (getMorphLevel(player) - 0.5) / 1.5));
+  const toFish = Math.max(0, Math.min(1, (getMorphLevel(player) - 0.4) / 1.6));
   const breathe = Math.sin(logicalClockMs * 0.004) * 0.04 + 1.0; // 呼吸膨缩
   // 小蝌蚪尾巴振幅也跟速度走：静止时轻摆、游起来摆幅变大。
   // 只缩放振幅不缩放相位频率，避免速度突变时相位跳变。
@@ -433,7 +456,7 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   // 所以这里改成：先画一整片尾鳍（上下连通、末端圆弧收口），
   // 再在中间画一条细而渐尖的肌肉，肌肉只占鳍高的约 1/4。
   const tailBaseX = -r * 0.15;
-  const tailTipX = -r * (3.0 - 1.1 * toFish);
+  const tailTipX = -r * (3.0 - 1.35 * toFish);
   const tailLen = tailBaseX - tailTipX; // 正数
   // 尾巴中线：行波从头传向尾，振幅向尾端递增（真蝌蚪就是这样游的），
   // 而不是原来几个控制点各摆各的。tadpoleAmp 只缩放振幅，不改相位。
@@ -443,9 +466,9 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   // 尾鳍高度轮廓：基部贴近身体几乎为 0，中前段涨到约 1 个 r，
   // 再向末端收拢但不收成尖，留 0.25r 给圆弧收口。
   const tailFinH = (frac: number): number =>
-    r * (0.9 * Math.sin(Math.PI * Math.pow(frac, 0.65)) + 0.25 * frac) * (1 - 0.5 * toFish);
+    r * (0.9 * Math.sin(Math.PI * Math.pow(frac, 0.65)) + 0.25 * frac) * (1 - 0.62 * toFish);
   // 肌肉半宽：基部 0.22r，渐尖到末端 0.04r
-  const tailMuscleH = (frac: number): number => r * (0.22 * (1 - frac * 0.85) + 0.02) * (1 + 0.55 * toFish);
+  const tailMuscleH = (frac: number): number => r * (0.22 * (1 - frac * 0.85) + 0.02) * (1 + 0.75 * toFish);
 
   // 尾鳍路径：上缘从基部到末端，下缘原路返回，末端用二次曲线圆弧收口
   const finPath = new Path2D();
@@ -592,8 +615,8 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   }
 
   // ── 3. 头部（椭圆形身体 + 多层渐变 + 半透明光泽） ──
-  const headW = r * 0.88 * breathe * (1 + 0.28 * toFish); // 向鱼过渡时头拉长
-  const headH = r * 0.80 * breathe * (1 - 0.22 * toFish); // 圆头逐渐变扁，向鱼身剖面靠
+  const headW = r * 0.88 * breathe * (1 + 0.38 * toFish); // 向鱼过渡时头拉长
+  const headH = r * 0.80 * breathe * (1 - 0.30 * toFish); // 圆头逐渐变扁，向鱼身剖面靠
 
   // 底色渐变（深海暖金色调，上下对称居中）
   const headGrad = ctx.createRadialGradient(
@@ -702,8 +725,8 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   ctx.stroke();
 
   // ── 7. 眼睛（更大、更有神的眼睛 + 虹膜 + 动态高光） ──
-  const eyeX = headW * (0.18 + 0.16 * toFish); // 眼睛向吻端移
-  const eyeY = -headH * 0.30 * toFish; // 并上移到真鱼的眼位
+  const eyeX = headW * (0.18 + 0.24 * toFish); // 眼睛向吻端移，与幼鱼苗眼位对齐
+  const eyeY = -headH * 0.42 * toFish; // 并上移到真鱼的眼位
   const eyeR = r * (0.23 - 0.02 * toFish);
 
   // 眼眶阴影
