@@ -18,6 +18,7 @@ export function drawGillCover(
   bodyLen: number, bodyHeight: number, radius: number, lvl: number
 ) {
   if (lvl <= 1) return;
+  const gillFade = Math.max(0.3, Math.min(1, lvl - 1.5)); // 幼鱼苗鳃盖渐显
   // 鳃盖缘在全长 t≈0.26 处，弧形凸向尾部
   const topT = 0.24;
   const midT = 0.30;
@@ -30,7 +31,7 @@ export function drawGillCover(
 
   ctx.save();
   // 盖缘后方的柔和阴影带，鳃盖有厚度感
-  ctx.strokeStyle = 'rgba(0, 10, 30, 0.20)';
+  ctx.strokeStyle = `rgba(0, 10, 30, ${0.20 * gillFade})`;
   ctx.lineWidth = Math.max(2, radius * 0.10);
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -39,7 +40,7 @@ export function drawGillCover(
   ctx.stroke();
   // 盖缘线本身
   ctx.strokeStyle = darkenColor(species.bodyColor, 28);
-  ctx.globalAlpha *= 0.65;
+  ctx.globalAlpha *= 0.65 * gillFade;
   ctx.lineWidth = Math.max(0.7, radius * 0.034);
   ctx.beginPath();
   ctx.moveTo(topX, topY);
@@ -190,7 +191,7 @@ export function drawEye(
   // 眨眼：每条鱼周期错开，约每 4 秒闭眼 0.13 秒
   const blinkCycle = 3800 + (Math.abs(seed) % 1200);
   const blinkPhase = (clockMs + Math.abs(seed) * 97) % blinkCycle;
-  if (blinkPhase < 130 && lvl > 3) {
+  if (blinkPhase < 130 && lvl > 3.5) {
     ctx.save();
     ctx.strokeStyle = darkenColor(species.bodyColor, 30);
     ctx.lineWidth = Math.max(0.5, eyeR * 0.14);
@@ -220,13 +221,13 @@ export function drawEye(
   ctx.fill();
 
   // 眼球底：幼鱼多一点眼白，成鱼只露虹膜边缘一线
-  ctx.fillStyle = lvl <= 3 ? '#ffffff' : '#e8e4da';
+  ctx.fillStyle = lvl <= 3.5 ? '#ffffff' : '#e8e4da';
   ctx.beginPath();
   ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
   ctx.fill();
 
   // 虹膜
-  const irisR = eyeR * (lvl <= 3 ? 0.80 : 0.88);
+  const irisR = eyeR * (0.80 + 0.08 * Math.max(0, Math.min(1, (lvl - 3) / 2)));
   const eyeGrad = ctx.createRadialGradient(irisX, irisY, 0, irisX, irisY, irisR);
   eyeGrad.addColorStop(0, species.eyeColor);
   eyeGrad.addColorStop(0.75, species.eyeColor);

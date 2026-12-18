@@ -191,8 +191,7 @@ function drawMedianFin(
   const isDorsal = side < 0;
   const heightRatio = isDorsal ? species.dorsalFinHeight : species.dorsalFinHeight * 0.6;
   if (heightRatio <= 0) return;
-  const juvenileScale = lvl <= 3 ? 0.55 : 1;
-  const finH = bodyHeight * heightRatio * 2.05 * juvenileScale;
+  const finH = bodyHeight * heightRatio * 2.05;
   // 鳍基在全长上的位置：背鳍靠前中段，臀鳍靠后段（与背鳍后部相对）
   const tStart = isDorsal ? 0.30 : 0.60;
   const tEnd = isDorsal
@@ -296,8 +295,7 @@ export function drawAnalAndPelvicFins(
 
   // 腹鳍：肚子前段一对小鳍，向后下方伸
   if (species.pectoralFinSize <= 0) return;
-  const juvenileScale = lvl <= 3 ? 0.55 : 1;
-  const finSize = radius * species.pectoralFinSize * 0.68 * juvenileScale;
+  const finSize = radius * species.pectoralFinSize * 0.68;
   const baseX = bodyLen * 0.08;
   const baseY = bodyHalfHeightAt(0.44) * bodyHeight * 0.9;
   const sway = Math.sin(clockMs * 0.009) * 0.08;
@@ -325,8 +323,7 @@ export function drawPectoralFins(
   clockMs: number, speedFactor: number, lvl: number, isFrozen: boolean
 ) {
   if (species.pectoralFinSize <= 0) return;
-  const juvenileScale = lvl <= 3 ? 0.6 : 1;
-  const finSize = radius * species.pectoralFinSize * 1.05 * juvenileScale;
+  const finSize = radius * species.pectoralFinSize * 1.05;
   const finX = bodyLen * 0.17;
   const finPhase = Math.sin(clockMs * 0.01 * speedFactor) * 0.22;
 

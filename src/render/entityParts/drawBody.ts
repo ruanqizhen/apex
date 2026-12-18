@@ -1,7 +1,7 @@
 import { FishSpecies } from '../fishSpecies';
 import { EntityType, Player } from '../../engine/types';
 import { darkenColor, lightenColor, hexToRgba } from './colorUtils';
-import { getPlayerStageHue } from './drawPlayerStage';
+import { getMorphLevel, getPlayerStageHue } from './drawPlayerStage';
 
 // ══════════════════════════════════════════════
 //  鱼身尺寸：按真鱼的长深比定体型
@@ -50,11 +50,11 @@ export function drawBody(
 
   if (type === EntityType.Player && player) {
     const lvl = player.evolutionLevel;
-    const sat = Math.min(100, 75 + lvl * 5);
+    const sat = Math.min(100, 82 + lvl * 3);
     const light = Math.max(35, 55 - lvl * 1.5);
     // 体色按形态分段走，不再全程同一个金色：鱼宝宝淡金（48）、
     // 青年正金（45）、掠食者橙红（30）、利维坦深金（42）
-    const hue = getPlayerStageHue(lvl);
+    const hue = getPlayerStageHue(getMorphLevel(player));
     grad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.max(10, light - 18)}%)`);
     grad.addColorStop(0.28, `hsl(${hue}, ${sat}%, ${light}%)`);
     grad.addColorStop(0.58, `hsl(${hue + 3}, ${Math.min(100, sat + 8)}%, ${Math.min(78, light + 18)}%)`);
@@ -246,12 +246,12 @@ export function drawPattern(
   clipPath: Path2D, lvl: number, seed: number = 0
 ) {
   if (species.pattern === 'none') return;
-  if (lvl <= 3) return; // 幼鱼鱼苗无花纹
+  if (lvl <= 3) return; // 幼鱼鱼苗无花纹，3→4 级渐显
 
   ctx.save();
   ctx.clip(clipPath);
   // 花纹透明度乘以进入时的 alpha（乌贼隐形时花纹也应一起隐形）
-  const baseAlpha = ctx.globalAlpha;
+  const baseAlpha = ctx.globalAlpha * Math.min(1, lvl - 3);
 
   if (species.pattern === 'bioluminescent') {
     // 发光斑点：沿身体侧面排一列带光晕的点，位置带实体种子打散

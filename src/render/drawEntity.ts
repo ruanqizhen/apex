@@ -16,7 +16,7 @@ import {
   drawShieldAura,
 } from './entityParts/drawEffects';
 import { drawMouth, drawEye, drawGillCover } from './entityParts/drawFeatures';
-import { getPlayerStage, getPlayerStageSpecies, drawPlayerStageFeatures } from './entityParts/drawPlayerStage';
+import { getMorphLevel, getPlayerLook, getPlayerStageSpecies, drawPlayerStageFeatures } from './entityParts/drawPlayerStage';
 
 // ──────────────────────────────────────────────
 // 渲染侧运动状态：让摆尾频率跟速度走，而不是永远按时钟匀速摆。
@@ -117,36 +117,41 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
 
     const player = entity as Player;
     const lvl = player.evolutionLevel;
+    const morphLevel = getMorphLevel(player);
     if (lvl <= 1) {
       drawTadpole(ctx, player, radius, logicalClockMs);
     } else {
       // 与主线管线同一套部件：之前这里是简化画法（缺嘴/胸鳍/阶段特征等），
       // 死亡瞬间鱼会 visibly 变样。
-      const pSpecies = getPlayerStageSpecies(getSpecies(type, 0), lvl);
+      const pSpecies = getPlayerStageSpecies(getSpecies(type, 0), morphLevel);
       const { bodyLen, bodyHeight } = getBodyDims(radius, pSpecies.bodyAspect);
       const bodyPath = createBodyPath(bodyLen, bodyHeight, 0, false);
       // 被吸入时张嘴挣扎：吸入中段张得最大
       const deathMouthOpen = Math.sin(t * Math.PI) * 0.8;
-      drawTail(ctx, pSpecies, bodyLen, bodyHeight, radius, 0, logicalClockMs, lvl, false, false);
-      if (lvl >= 8) {
-        drawSecondaryFins(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
+      drawTail(ctx, pSpecies, bodyLen, bodyHeight, radius, 0, logicalClockMs, morphLevel, false, false);
+      const crownScale = getPlayerLook(morphLevel).crown;
+      if (crownScale > 0.02) {
+        drawSecondaryFins(ctx, bodyLen, bodyHeight, radius * (0.4 + 0.6 * crownScale), logicalClockMs);
       }
-      drawDorsalFin(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, lvl, false);
-      drawAnalAndPelvicFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, lvl, false);
+      drawDorsalFin(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, morphLevel, false);
+      drawAnalAndPelvicFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, morphLevel, false);
       drawBody(ctx, pSpecies, bodyLen, bodyHeight, type, player, bodyPath);
       if (player.shieldActive) {
         drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
       }
-      drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, lvl >= 8);
-      if (lvl >= 6) {
+      drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, morphLevel >= 8);
+      if (morphLevel > 5) {
+        ctx.save();
+        ctx.globalAlpha *= Math.min(1, morphLevel - 5);
         drawLateralLine(ctx, bodyLen, bodyHeight, radius, 0, state.camera.scale);
+        ctx.restore();
       }
-      drawPattern(ctx, pSpecies, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
-      drawGillCover(ctx, pSpecies, bodyLen, bodyHeight, radius, lvl);
-      drawPectoralFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, 1, lvl, false);
+      drawPattern(ctx, pSpecies, bodyLen, bodyHeight, radius, bodyPath, morphLevel, hashSeed(entity.id));
+      drawGillCover(ctx, pSpecies, bodyLen, bodyHeight, radius, morphLevel);
+      drawPectoralFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, 1, morphLevel, false);
       drawMouth(ctx, pSpecies, bodyLen, bodyHeight, radius, deathMouthOpen, type);
-      drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs, deathMouthOpen);
-      drawEye(ctx, pSpecies, bodyLen, bodyHeight, radius, lvl, logicalClockMs, hashSeed(entity.id), 1);
+      drawPlayerStageFeatures(ctx, morphLevel, bodyLen, bodyHeight, radius, logicalClockMs, deathMouthOpen);
+      drawEye(ctx, pSpecies, bodyLen, bodyHeight, radius, morphLevel, logicalClockMs, hashSeed(entity.id), 1);
     }
     ctx.restore();
     return;
@@ -194,11 +199,11 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
 
   const player = isPlayer ? (entity as Player) : null;
   const lvl = isPlayer ? player!.evolutionLevel : 6;
+  // 连续变形等级：整数等级 + 级内质量进度，外观逐帧渐变不突变
+  const morphLevel = isPlayer ? getMorphLevel(player!) : lvl;
 
-  // 玩家按形态分段调外观：体型/眼睛/尾鳍/虹膜色都按段走，
-  // 非玩家实体不受影响。蝌蚪段（lvl<=1）前面已走专属分支，不到这里。
   if (isPlayer) {
-    species = getPlayerStageSpecies(species, lvl);
+    species = getPlayerStageSpecies(species, morphLevel);
   }
 
   // 变色巨乌贼隐形（判定与 CanvasRenderer 的标记共用 squidStealthAlpha）
@@ -309,14 +314,15 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   ctx.shadowBlur = !isPlayer && radius * state.camera.scale > 24 ? radius * 0.35 : 0;
   ctx.shadowColor = species.glowColor;
 
-  drawTail(ctx, species, bodyLen, bodyHeight, radius, tailSwing, logicalClockMs, lvl, isEntityFrozen, isStunned, speedFactor);
+  drawTail(ctx, species, bodyLen, bodyHeight, radius, tailSwing, logicalClockMs, morphLevel, isEntityFrozen, isStunned, speedFactor);
 
-  if (isPlayer && lvl >= 8 && !isEntityFrozen) {
-    drawSecondaryFins(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
+  const crownScale = isPlayer ? getPlayerLook(morphLevel).crown : 0;
+  if (crownScale > 0.02 && !isEntityFrozen) {
+    drawSecondaryFins(ctx, bodyLen, bodyHeight, radius * (0.4 + 0.6 * crownScale), logicalClockMs);
   }
 
-  drawDorsalFin(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, lvl, isEntityFrozen);
-  drawAnalAndPelvicFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, lvl, isEntityFrozen);
+  drawDorsalFin(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, morphLevel, isEntityFrozen);
+  drawAnalAndPelvicFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, morphLevel, isEntityFrozen);
 
   const isSpearfish = type === EntityType.Predator && speciesIndex === 4;
   const bodyPath = createBodyPath(bodyLen, bodyHeight, bodyWave, isSpearfish);
@@ -328,14 +334,17 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
   }
   // 鳞片：屏上够大的鱼都有淡鳞，Lvl 8+ 玩家仍用原来的黄金龙鳞
-  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && lvl >= 8);
-  if (lvl >= 6) {
+  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8);
+  if (morphLevel > 5) {
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, morphLevel - 5);
     drawLateralLine(ctx, bodyLen, bodyHeight, radius, bodyWave, state.camera.scale);
+    ctx.restore();
   }
 
-  drawPattern(ctx, species, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
-  drawGillCover(ctx, species, bodyLen, bodyHeight, radius, lvl);
-  drawPectoralFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, speedFactor, lvl, isEntityFrozen);
+  drawPattern(ctx, species, bodyLen, bodyHeight, radius, bodyPath, morphLevel, hashSeed(entity.id));
+  drawGillCover(ctx, species, bodyLen, bodyHeight, radius, morphLevel);
+  drawPectoralFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, speedFactor, morphLevel, isEntityFrozen);
 
   // 剑鱼平时不画嘴（长吻），但死亡过场里当杀手时要张嘴吞食
   const isDeathKiller =
@@ -348,14 +357,12 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawMagnetAntennae(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
   }
 
-  // 每段一个专属特征：鱼宝宝腮红 / 掠食者怒眉獠牙 / 利维坦头冠刺+炽目。
-  // 画在眼睛之前：利维坦炽目光晕在眼睛下层，不再糊住眼睛；
-  // 腮红/怒眉/头冠在眼睛下层也无碍（怒眉在眼上方，不重叠）。
+  // 阶段特征强度随 morphLevel 连续变化，画在眼睛之前（炽目光晕在眼睛下层）
   if (isPlayer) {
-    drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs, mouthOpen);
+    drawPlayerStageFeatures(ctx, morphLevel, bodyLen, bodyHeight, radius, logicalClockMs, mouthOpen);
   }
 
-  drawEye(ctx, species, bodyLen, bodyHeight, radius, lvl, logicalClockMs, hashSeed(entity.id), speedFactor);
+  drawEye(ctx, species, bodyLen, bodyHeight, radius, morphLevel, logicalClockMs, hashSeed(entity.id), speedFactor);
 
   if (type === EntityType.Predator) {
     drawPredatorDecor(ctx, species, bodyLen, bodyHeight, radius, speciesIndex, logicalClockMs, aiEntity.aiState);
@@ -406,6 +413,9 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
 
   const r = radius * gulpScale;
   const phase = logicalClockMs * 0.014;
+  // 向鱼过渡的进度：Lvl 1 后半程开始长出鱼的特征（头拉长、尾膜收窄、
+  // 背鳍芽、眼睛上移），到 Lvl 2 幼鱼苗时不再是突变
+  const toFish = Math.max(0, Math.min(1, (getMorphLevel(player) - 0.5) / 1.5));
   const breathe = Math.sin(logicalClockMs * 0.004) * 0.04 + 1.0; // 呼吸膨缩
   // 小蝌蚪尾巴振幅也跟速度走：静止时轻摆、游起来摆幅变大。
   // 只缩放振幅不缩放相位频率，避免速度突变时相位跳变。
@@ -423,7 +433,7 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   // 所以这里改成：先画一整片尾鳍（上下连通、末端圆弧收口），
   // 再在中间画一条细而渐尖的肌肉，肌肉只占鳍高的约 1/4。
   const tailBaseX = -r * 0.15;
-  const tailTipX = -r * 3.0;
+  const tailTipX = -r * (3.0 - 1.1 * toFish);
   const tailLen = tailBaseX - tailTipX; // 正数
   // 尾巴中线：行波从头传向尾，振幅向尾端递增（真蝌蚪就是这样游的），
   // 而不是原来几个控制点各摆各的。tadpoleAmp 只缩放振幅，不改相位。
@@ -433,9 +443,9 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   // 尾鳍高度轮廓：基部贴近身体几乎为 0，中前段涨到约 1 个 r，
   // 再向末端收拢但不收成尖，留 0.25r 给圆弧收口。
   const tailFinH = (frac: number): number =>
-    r * (0.9 * Math.sin(Math.PI * Math.pow(frac, 0.65)) + 0.25 * frac);
+    r * (0.9 * Math.sin(Math.PI * Math.pow(frac, 0.65)) + 0.25 * frac) * (1 - 0.5 * toFish);
   // 肌肉半宽：基部 0.22r，渐尖到末端 0.04r
-  const tailMuscleH = (frac: number): number => r * (0.22 * (1 - frac * 0.85) + 0.02);
+  const tailMuscleH = (frac: number): number => r * (0.22 * (1 - frac * 0.85) + 0.02) * (1 + 0.55 * toFish);
 
   // 尾鳍路径：上缘从基部到末端，下缘原路返回，末端用二次曲线圆弧收口
   const finPath = new Path2D();
@@ -568,9 +578,22 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   ctx.fill();
   ctx.restore();
 
+  // ── 2.5 背鳍芽：向鱼过渡时头背长出一片小鳍，Lvl 2 幼鱼苗的小背鳍前身 ──
+  if (toFish > 0.05) {
+    ctx.save();
+    ctx.fillStyle = `rgba(251, 191, 36, ${0.45 * toFish})`;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.25, -r * 0.62);
+    ctx.quadraticCurveTo(-r * 0.05, -r * (0.95 + 0.25 * toFish), -r * 0.45, -r * 0.55);
+    ctx.quadraticCurveTo(-r * 0.1, -r * 0.48, r * 0.25, -r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   // ── 3. 头部（椭圆形身体 + 多层渐变 + 半透明光泽） ──
-  const headW = r * 0.88 * breathe; // 水平半径（稍大）
-  const headH = r * 0.80 * breathe; // 更圆的头：之前 0.72 偏扁，圆头更像小蝌蚪也更可爱
+  const headW = r * 0.88 * breathe * (1 + 0.28 * toFish); // 向鱼过渡时头拉长
+  const headH = r * 0.80 * breathe * (1 - 0.22 * toFish); // 圆头逐渐变扁，向鱼身剖面靠
 
   // 底色渐变（深海暖金色调，上下对称居中）
   const headGrad = ctx.createRadialGradient(
@@ -679,9 +702,9 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   ctx.stroke();
 
   // ── 7. 眼睛（更大、更有神的眼睛 + 虹膜 + 动态高光） ──
-  const eyeX = headW * 0.18;
-  const eyeY = 0;
-  const eyeR = r * 0.23; // 眼睛再大一圈，可爱感主要靠大眼睛
+  const eyeX = headW * (0.18 + 0.16 * toFish); // 眼睛向吻端移
+  const eyeY = -headH * 0.30 * toFish; // 并上移到真鱼的眼位
+  const eyeR = r * (0.23 - 0.02 * toFish);
 
   // 眼眶阴影
   ctx.save();
