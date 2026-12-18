@@ -1,195 +1,239 @@
 import { FishSpecies } from '../fishSpecies';
 import { EntityType, Player } from '../../engine/types';
 import { darkenColor, lightenColor, hexToRgba } from './colorUtils';
-import { getPlayerStageHue } from './drawPlayerStage';
+import { getMorphLevel, getPlayerStageHue } from './drawPlayerStage';
+
+// ══════════════════════════════════════════════
+//  鱼身尺寸：按真鱼的长深比定体型
+//  旧公式体长:体深只有约 1.3:1，鱼看起来像菱形风筝；
+//  真鱼纺锤形约 2.5–3.5:1，深体型（神仙鱼/鲷鱼）约 1.9:1，
+//  鱼宝宝短圆约 2.2:1。bodyAspect 越大鱼越细长。
+// ══════════════════════════════════════════════
+export function getBodyDims(
+  radius: number, aspect: number, gulpScale: number = 1, stretch: number = 1
+): { bodyLen: number; bodyHeight: number } {
+  const bodyLen = radius * (0.95 + aspect * 0.68) * gulpScale * stretch;
+  const lengthDepthRatio = 1.05 + aspect * 0.92;
+  const bodyHeight = (bodyLen / (lengthDepthRatio * 2)) * (1 - (stretch - 1) * 0.5);
+  return { bodyLen, bodyHeight };
+}
+
+// 身体轮廓剖面：t=0 鼻尖，t=1 尾柄末端，返回该处半高占 bodyHeight 的比例。
+// 最深处在全长约 38%（鳃盖后方），向尾柄长距离收细——这是真鱼的纺锤形，
+// 旧版最深处在正中、两头对称收尖，所以像柠檬/菱形。
+export function bodyHalfHeightAt(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  // 偏态正弦：峰值前移，尾部拖长收细
+  const base = Math.pow(Math.sin(Math.PI * Math.pow(clamped, 0.72)), 0.8);
+  // 鼻尖钝圆（不收成针尖），尾柄保留窄柄不收成一点
+  const floor = 0.16 * Math.pow(1 - clamped, 2) + 0.20 * Math.pow(clamped, 6);
+  return Math.min(1, Math.max(base, floor));
+}
+
+// t 处背缘/腹缘的 y（腹缘略浅、肚子最深处稍靠后）
+export function bodyEdgeY(bodyLen: number, bodyHeight: number, t: number, side: 1 | -1, bodyWave: number = 0): number {
+  const x = bodyLen * (0.52 - t);
+  void x;
+  const half = bodyHalfHeightAt(side < 0 ? t : Math.max(0, t - 0.04)) * bodyHeight * (side < 0 ? 1 : 0.96);
+  return side * half + bodyWave * Math.pow(t, 1.5);
+}
 
 // ══════════════════════════════════════════════
 //  鱼身主体
 // ══════════════════════════════════════════════
 export function drawBody(
   ctx: CanvasRenderingContext2D, species: FishSpecies,
-  _bodyLen: number, bodyHeight: number, type: EntityType,
+  bodyLen: number, bodyHeight: number, type: EntityType,
   player: Player | null, path: Path2D
 ) {
   const grad = ctx.createLinearGradient(0, -bodyHeight, 0, bodyHeight);
 
   if (type === EntityType.Player && player) {
     const lvl = player.evolutionLevel;
-    const sat = Math.min(100, 75 + lvl * 5);
+    const sat = Math.min(100, 82 + lvl * 3);
     const light = Math.max(35, 55 - lvl * 1.5);
     // 体色按形态分段走，不再全程同一个金色：鱼宝宝淡金（48）、
     // 青年正金（45）、掠食者橙红（30）、利维坦深金（42）
-    const hue = getPlayerStageHue(lvl);
-    grad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.max(10, light - 15)}%)`);
-    grad.addColorStop(0.3, `hsl(${hue}, ${sat}%, ${light}%)`);
-    grad.addColorStop(0.7, `hsl(${hue + 3}, ${Math.min(100, sat + 10)}%, ${Math.min(80, light + 20)}%)`);
-    grad.addColorStop(1, `hsl(${hue + 5}, ${Math.min(100, sat + 15)}%, ${Math.min(85, light + 30)}%)`);
+    const hue = getPlayerStageHue(getMorphLevel(player));
+    grad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.max(10, light - 18)}%)`);
+    grad.addColorStop(0.28, `hsl(${hue}, ${sat}%, ${light}%)`);
+    grad.addColorStop(0.58, `hsl(${hue + 3}, ${Math.min(100, sat + 8)}%, ${Math.min(78, light + 18)}%)`);
+    grad.addColorStop(0.85, `hsl(${hue + 5}, ${Math.min(100, sat + 12)}%, ${Math.min(80, light + 20)}%)`);
+    grad.addColorStop(1, `hsl(${hue + 6}, ${Math.min(100, sat + 10)}%, ${Math.min(84, light + 25)}%)`);
   } else {
-    grad.addColorStop(0, darkenColor(species.bodyColor, 25));
-    grad.addColorStop(0.35, species.bodyColor);
-    grad.addColorStop(0.7, species.bellyColor);
-    grad.addColorStop(1, lightenColor(species.bellyColor, 15));
+    // 反荫蔽：背深、腹浅，中间是品种主色——真鱼从上面看融进深水、
+    // 从下面看融进水面光，渐变分界在侧线附近而不是正中
+    grad.addColorStop(0, darkenColor(species.bodyColor, 30));
+    grad.addColorStop(0.3, species.bodyColor);
+    grad.addColorStop(0.62, species.bellyColor);
+    grad.addColorStop(1, lightenColor(species.bellyColor, 18));
   }
 
   ctx.fillStyle = grad;
   ctx.fill(path);
 
-  // 3D 侧线立体阴影高光 (Task 1)
-  const highlightGrad = ctx.createLinearGradient(0, -bodyHeight * 0.95, 0, -bodyHeight * 0.25);
-  highlightGrad.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
-  highlightGrad.addColorStop(0.4, 'rgba(255, 255, 255, 0.2)');
-  highlightGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-  ctx.fillStyle = highlightGrad;
-  ctx.fill(path);
-
-  // ── 体积感三件套：背部暗带 + 腹部透光 + 上侧釉面高光 ──
-  // 之前只有一层竖向渐变，鱼身看起来像扁平贴纸；这三层都复用同一路径裁剪，
-  // 成本是几次 fill，但让每条鱼都有“圆筒状身体 + 水面来光”的立体感。
   ctx.save();
   ctx.clip(path);
 
   // 背部暗带：从背缘向下淡出，压住顶部、突出身体厚度
-  const dorsalShade = ctx.createLinearGradient(0, -bodyHeight, 0, bodyHeight * 0.1);
-  dorsalShade.addColorStop(0, 'rgba(0, 0, 20, 0.30)');
+  const dorsalShade = ctx.createLinearGradient(0, -bodyHeight, 0, bodyHeight * 0.15);
+  dorsalShade.addColorStop(0, 'rgba(0, 0, 20, 0.32)');
   dorsalShade.addColorStop(1, 'rgba(0, 0, 20, 0)');
   ctx.fillStyle = dorsalShade;
-  ctx.fillRect(-_bodyLen, -bodyHeight, _bodyLen * 2, bodyHeight * 1.1);
+  ctx.fillRect(-bodyLen * 0.6, -bodyHeight, bodyLen * 1.2, bodyHeight * 1.15);
+
+  // 侧腹虹彩带：侧线一带淡淡的青白反光，真鱼鳞片在水里转身时的闪光
+  const sheen = ctx.createLinearGradient(0, -bodyHeight * 0.45, 0, bodyHeight * 0.45);
+  sheen.addColorStop(0, 'rgba(170, 225, 255, 0)');
+  sheen.addColorStop(0.45, 'rgba(170, 225, 255, 0.13)');
+  sheen.addColorStop(0.62, 'rgba(255, 255, 255, 0.10)');
+  sheen.addColorStop(1, 'rgba(170, 225, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-bodyLen * 0.6, -bodyHeight * 0.45, bodyLen * 1.2, bodyHeight * 0.9);
 
   // 腹部透光：从腹缘向上淡出，肚子看起来透亮而不是死白
-  const bellyLight = ctx.createLinearGradient(0, bodyHeight * 0.2, 0, bodyHeight);
+  const bellyLight = ctx.createLinearGradient(0, bodyHeight * 0.25, 0, bodyHeight);
   bellyLight.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  bellyLight.addColorStop(1, 'rgba(255, 255, 255, 0.20)');
+  bellyLight.addColorStop(1, 'rgba(255, 255, 255, 0.22)');
   ctx.fillStyle = bellyLight;
-  ctx.fillRect(-_bodyLen, bodyHeight * 0.2, _bodyLen * 2, bodyHeight * 0.8);
+  ctx.fillRect(-bodyLen * 0.6, bodyHeight * 0.25, bodyLen * 1.2, bodyHeight * 0.75);
 
   // 上侧釉面高光：一团贴在背侧前半的柔光，模拟水面反光落在鱼身上
   const gloss = ctx.createRadialGradient(
-    _bodyLen * 0.08, -bodyHeight * 0.42, 0,
-    _bodyLen * 0.08, -bodyHeight * 0.42, bodyHeight * 1.1
+    bodyLen * 0.1, -bodyHeight * 0.45, 0,
+    bodyLen * 0.1, -bodyHeight * 0.45, bodyHeight * 1.15
   );
   gloss.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
   gloss.addColorStop(0.6, 'rgba(255, 255, 255, 0.06)');
   gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = gloss;
-  ctx.fillRect(-_bodyLen, -bodyHeight, _bodyLen * 2, bodyHeight * 2);
+  ctx.fillRect(-bodyLen * 0.6, -bodyHeight, bodyLen * 1.2, bodyHeight * 2);
 
   ctx.restore();
 
   // 描边：沿体廓一圈半透明深色线，鱼和深海背景之间不再“糊”在一起。
-  // 小鱼用细线，大鱼线相应变粗，但始终不超过体高的 4%。
   ctx.save();
-  // 乘以当前 globalAlpha 而不是绝对赋值：乌贼隐形时身体 alpha 0.05，
-  // 描边若绝对设 0.35 会漏出一圈轮廓浮在水里
+  // 乘以当前 globalAlpha 而不是绝对赋值：乌贼隐形时描边不能漏光
   ctx.globalAlpha *= 0.35;
   ctx.strokeStyle = type === EntityType.Player && player ? '#7a5200' : darkenColor(species.bodyColor, 35);
-  ctx.lineWidth = Math.max(0.3, bodyHeight * 0.04);
+  ctx.lineWidth = Math.max(0.3, bodyHeight * 0.045);
   ctx.stroke(path);
   ctx.restore();
 }
 
 // ══════════════════════════════════════════════
-//  鱼身路径
+//  鱼身路径：按剖面采样真鱼轮廓
+//  鼻尖 x=+0.52L（钝圆），最深处在 t≈0.38，尾柄 x=-0.48L 窄柄收尾。
+//  摆动偏移随 t 增大（头稳、尾甩），整条鱼是行波而不是刚体平移。
 // ══════════════════════════════════════════════
 export function createBodyPath(bodyLen: number, bodyHeight: number, bodyWave: number, isSpearfish: boolean = false): Path2D {
   const path = new Path2D();
-  const noseX = isSpearfish ? bodyLen * 0.92 : bodyLen * 0.55;
-  const tailX = -bodyLen * 0.45;
-  const midX = bodyLen * 0.05;
-  const wave = bodyWave;
+  const noseX = isSpearfish ? bodyLen * 0.95 : bodyLen * 0.52;
+  const tailX = -bodyLen * 0.48;
+  const span = noseX - tailX;
+  const SAMPLES = 26;
 
-  path.moveTo(noseX, 0);
-  path.bezierCurveTo(
-    isSpearfish ? noseX - bodyLen * 0.38 : noseX - bodyLen * 0.05, -bodyHeight * 0.6,
-    midX + bodyLen * 0.15, -bodyHeight * 0.95 + wave,
-    midX, -bodyHeight * 0.85 + wave
-  );
-  path.bezierCurveTo(
-    midX - bodyLen * 0.15, -bodyHeight * 0.75 + wave,
-    tailX + bodyLen * 0.15, -bodyHeight * 0.45 + wave * 0.5,
-    tailX, -bodyHeight * 0.15
-  );
+  const pointAt = (t: number, side: 1 | -1): [number, number] => {
+    const x = noseX - span * t;
+    // 剑鱼长吻段剖面压扁：吻部是细长矛尖，不长肉
+    const profileT = isSpearfish ? Math.max(0, (t - 0.3) / 0.7) : t;
+    const billTaper = isSpearfish && t < 0.3 ? 0.12 + (t / 0.3) * 0.5 : 1;
+    const half = bodyHalfHeightAt(side < 0 ? profileT : Math.max(0, profileT - 0.04))
+      * bodyHeight * (side < 0 ? 1 : 0.96) * billTaper;
+    return [x, side * half + bodyWave * Math.pow(profileT, 1.5)];
+  };
 
-  path.lineTo(tailX - bodyLen * 0.05, 0);
+  // 背缘：鼻尖 → 尾柄
+  const top: [number, number][] = [];
+  for (let i = 0; i <= SAMPLES; i++) top.push(pointAt(i / SAMPLES, -1));
+  // 腹缘：尾柄 → 鼻尖
+  const bottom: [number, number][] = [];
+  for (let i = SAMPLES; i >= 0; i--) bottom.push(pointAt(i / SAMPLES, 1));
+  const pts = [...top, ...bottom];
 
-  path.lineTo(tailX, bodyHeight * 0.15);
-  path.bezierCurveTo(
-    tailX + bodyLen * 0.15, bodyHeight * 0.45 - wave * 0.5,
-    midX - bodyLen * 0.15, bodyHeight * 0.75 - wave,
-    midX, bodyHeight * 0.85 - wave
-  );
-  path.bezierCurveTo(
-    midX + bodyLen * 0.15, bodyHeight * 0.95 - wave,
-    isSpearfish ? noseX - bodyLen * 0.38 : noseX - bodyLen * 0.05, bodyHeight * 0.6,
-    noseX, 0
-  );
-
+  // 用中点二次曲线把采样点连成光滑轮廓
+  path.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    const [px, py] = pts[i - 1];
+    path.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+  }
+  path.quadraticCurveTo(pts[pts.length - 1][0], pts[pts.length - 1][1], pts[0][0], pts[0][1]);
   path.closePath();
   return path;
 }
 
 // ══════════════════════════════════════════════
-//  鱼身侧线描边 (Lvl >= 6 - Task 3)
+//  侧线：从鳃盖后沿体侧到尾柄的感知线
 // ══════════════════════════════════════════════
 export function drawLateralLine(
   ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, bodyWave: number,
   cameraScale: number = 1
 ) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  // dash 和线宽下限除以相机缩放：玩家变大、相机拉远后屏上粗细保持一致
-  ctx.lineWidth = Math.max(0.6 / cameraScale, radius * 0.03);
-  ctx.setLineDash([6 / cameraScale, 10 / cameraScale]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = Math.max(0.6 / cameraScale, radius * 0.028);
+  ctx.setLineDash([5 / cameraScale, 7 / cameraScale]);
   ctx.beginPath();
-  // 侧面感知线
-  ctx.moveTo(bodyLen * 0.22, -bodyHeight * 0.08);
-  ctx.quadraticCurveTo(
-    -bodyLen * 0.1, bodyHeight * 0.05 + bodyWave * 0.35,
-    -bodyLen * 0.38, bodyWave * 0.6
-  );
+  const SAMPLES = 16;
+  for (let i = 0; i <= SAMPLES; i++) {
+    const t = 0.24 + (i / SAMPLES) * 0.72;
+    const x = bodyLen * (0.52 - t);
+    // 侧线在背腹之间偏上，沿剖面起伏，尾柄处回到中线
+    const y = -bodyHeight * 0.12 * bodyHalfHeightAt(t) + bodyWave * Math.pow(t, 1.5);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();
 }
 
 // ══════════════════════════════════════════════
-//  鳞片纹理：不再只给 Lvl 8+ 玩家，屏上够大的鱼都有淡鳞
-//  列数按屏上体长自适应：小鱼少画几列、大鱼画满，避免小鱼身上糊成一团，
-//  也避免 40 条鱼每条都画 98 个弧的开销。strong=true 时是原来的黄金龙鳞。
+//  鳞片：行列交错的叠瓦鳞，游离缘朝尾
+//  每片鳞两笔：深色下缘（鳞片之间的阴影）+ 错开一格的亮弧（鳞面反光）。
+//  背部鳞最明显、向腹渐淡；头部和尾柄不长鳞。屏上太小就跳过，
+//  小鱼身上画鳞只会糊成网纹——鱼宝宝本来就是光滑的。
 // ══════════════════════════════════════════════
 export function drawScales(
   ctx: CanvasRenderingContext2D, bodyLen: number, bodyHeight: number, radius: number, clipPath: Path2D,
-  cameraScale: number = 1, strong: boolean = false
+  cameraScale: number = 1, strong: boolean = false, fade: number = 1
 ) {
   const screenLen = bodyLen * cameraScale;
-  if (!strong && screenLen < 60) return;
+  if (!strong && screenLen < 55) return;
 
   ctx.save();
   ctx.clip(clipPath);
 
-  ctx.strokeStyle = strong ? 'rgba(244, 197, 66, 0.26)' : 'rgba(255, 255, 255, 0.12)';
-  ctx.lineWidth = Math.max(0.5, radius * 0.02);
+  const scaleR = bodyHeight * 0.30;
+  const colSpacing = scaleR * 1.05;
+  const rowSpacing = scaleR * 0.92;
+  const startX = bodyLen * 0.30;
+  const endX = -bodyLen * 0.42;
+  const baseAlpha = ctx.globalAlpha * fade;
 
-  const colCount = strong ? 14 : Math.max(6, Math.min(14, Math.round(screenLen / 18)));
-  const colSpacing = bodyLen * 0.88 / colCount;
-  const startX = -bodyLen * 0.4;
-
-  for (let c = 0; c < colCount; c++) {
-    const cx = startX + c * colSpacing;
-    const rowCount = 6;
-    const rowSpacing = bodyHeight * 1.5 / rowCount;
-    const startY = -bodyHeight * 0.7;
-
-    for (let r = 0; r < rowCount; r++) {
-      const cy = startY + r * rowSpacing + (c % 2 === 0 ? rowSpacing * 0.5 : 0);
-      const scaleR = colSpacing * 0.88;
-
+  for (let cx = startX, col = 0; cx > endX; cx -= colSpacing, col++) {
+    const t = 0.52 - cx / bodyLen;
+    const half = bodyHalfHeightAt(t) * bodyHeight;
+    const rowOffset = col % 2 === 0 ? 0 : rowSpacing * 0.5;
+    for (let cy = -half + rowOffset; cy < half; cy += rowSpacing) {
+      // 越靠腹鳞越淡；超出剖面的行跳过
+      const depthFrac = (cy + half) / (half * 2 || 1);
+      const fade = 1 - depthFrac * 0.55;
+      // 鳞弧：圆心在鳞片前缘，弧向尾部张开
+      ctx.globalAlpha = baseAlpha * fade;
+      ctx.strokeStyle = strong ? 'rgba(160, 105, 0, 0.30)' : 'rgba(0, 10, 30, 0.16)';
+      ctx.lineWidth = Math.max(0.5, radius * 0.022);
       ctx.beginPath();
-      // 向前张开的瓦状半圆鳞
-      ctx.arc(cx, cy, scaleR, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.arc(cx, cy, scaleR, Math.PI * 0.62, Math.PI * 1.38);
+      ctx.stroke();
+      ctx.strokeStyle = strong ? 'rgba(255, 225, 130, 0.35)' : 'rgba(255, 255, 255, 0.13)';
+      ctx.beginPath();
+      ctx.arc(cx + scaleR * 0.16, cy - scaleR * 0.14, scaleR * 0.92, Math.PI * 0.66, Math.PI * 1.3);
       ctx.stroke();
     }
   }
-
+  ctx.globalAlpha = baseAlpha;
   ctx.restore();
 }
 
@@ -202,17 +246,15 @@ export function drawPattern(
   clipPath: Path2D, lvl: number, seed: number = 0
 ) {
   if (species.pattern === 'none') return;
-  if (lvl <= 3) return; // 幼鱼鱼苗无花纹 (Task 3)
+  if (lvl <= 3) return; // 幼鱼鱼苗无花纹，3→4 级渐显
 
   ctx.save();
   ctx.clip(clipPath);
-  // 花纹透明度乘以进入时的 alpha（乌贼隐形时花纹也应一起隐形），
-  // 之前绝对赋值会把隐形 alpha 顶掉；画完靠 restore 恢复，不再手动设 1
-  const baseAlpha = ctx.globalAlpha;
+  // 花纹透明度乘以进入时的 alpha（乌贼隐形时花纹也应一起隐形）
+  const baseAlpha = ctx.globalAlpha * Math.min(1, lvl - 3);
 
   if (species.pattern === 'bioluminescent') {
-    // 发光斑点：琵琶鱼/乌贼定义的发光斑纹之前直接 return 从不绘制。
-    // 沿身体侧面排一列带光晕的点，位置带实体种子打散。
+    // 发光斑点：沿身体侧面排一列带光晕的点，位置带实体种子打散
     const count = species.patternCount > 0 ? species.patternCount : 8;
     for (let i = 0; i < count; i++) {
       const f = count === 1 ? 0.5 : i / (count - 1);
@@ -235,21 +277,23 @@ export function drawPattern(
     }
   }
   else if (species.pattern === 'stripes') {
+    // 竖纹沿身体剖面走：条纹在背腹两端收窄、略带 S 弯，
+    // 不再是等宽直条贴在鱼身上
     ctx.fillStyle = species.patternColor;
     const count = species.patternCount;
-    const spacing = bodyLen * 0.8 / (count + 1);
-    const startX = bodyLen * 0.35;
-
     for (let i = 0; i < count; i++) {
-      const sx = startX - spacing * (i + 1);
-      // 条纹不再等宽等亮：宽度和透明度按条纹位置起伏，像真鱼身上深浅不一的色带
-      const stripeWidth = radius * 0.08 * (0.7 + 0.3 * Math.sin(i * 1.7));
-      ctx.globalAlpha = baseAlpha * (0.42 + 0.14 * Math.sin(i * 2.3));
+      const f = (i + 0.7) / (count + 0.4);
+      const t = 0.16 + f * 0.68;
+      const cx = bodyLen * (0.52 - t);
+      const half = bodyHalfHeightAt(t) * bodyHeight;
+      const stripeWidth = bodyLen * 0.045 * (0.75 + 0.35 * Math.sin(i * 1.7));
+      ctx.globalAlpha = baseAlpha * (0.5 + 0.16 * Math.sin(i * 2.3));
       ctx.beginPath();
-      ctx.moveTo(sx - stripeWidth, -bodyHeight * 0.8);
-      ctx.quadraticCurveTo(sx, -bodyHeight * 0.2, sx - stripeWidth * 0.5, bodyHeight * 0.8);
-      ctx.lineTo(sx + stripeWidth * 0.5, bodyHeight * 0.8);
-      ctx.quadraticCurveTo(sx, -bodyHeight * 0.2, sx + stripeWidth, -bodyHeight * 0.8);
+      ctx.moveTo(cx + stripeWidth * 0.4, -half);
+      ctx.quadraticCurveTo(cx - stripeWidth * 0.5, -half * 0.3, cx - stripeWidth * 0.35, 0);
+      ctx.quadraticCurveTo(cx - stripeWidth * 0.5, half * 0.3, cx + stripeWidth * 0.4, half * 0.96);
+      ctx.lineTo(cx + stripeWidth * 1.3, half * 0.96);
+      ctx.quadraticCurveTo(cx + stripeWidth * 0.7, 0, cx + stripeWidth * 1.3, -half);
       ctx.closePath();
       ctx.fill();
     }
@@ -258,34 +302,48 @@ export function drawPattern(
   else if (species.pattern === 'spots') {
     const count = species.patternCount;
     for (let i = 0; i < count; i++) {
-      // 整数哈希打散位置，斑点铺满全身不重叠成团；混入实体种子，
-      // 同种鱼的斑点布局不再完全相同
       const h1 = ((((i + 1) * 2654435761 + seed * 40503) % 1000) + 1000) % 1000 / 1000;
       const h2 = ((((i + 1) * 40503 + 97 + seed * 2654435761) % 1000) + 1000) % 1000 / 1000;
-      const sx = bodyLen * (-0.35 + 0.7 * h1);
-      const sy = bodyHeight * (-0.5 + 1.0 * h2);
-      const spotR = radius * (0.06 + h2 * 0.06);
-      // 斑点中心深、边缘淡的径向渐变，替代原来一块平色椭圆
+      const t = 0.14 + h1 * 0.72;
+      const sx = bodyLen * (0.52 - t);
+      const half = bodyHalfHeightAt(t) * bodyHeight;
+      const sy = (h2 * 2 - 1) * half * 0.72;
+      const spotR = radius * (0.055 + h2 * 0.05);
       const spotGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, spotR * 1.2);
       spotGrad.addColorStop(0, hexToRgba(species.patternColor, 0.55));
       spotGrad.addColorStop(1, hexToRgba(species.patternColor, 0));
-      ctx.save();
       ctx.fillStyle = spotGrad;
       ctx.beginPath();
-      ctx.ellipse(sx, sy, spotR * 1.2, spotR, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, spotR * 1.25, spotR, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
   }
   else if (species.pattern === 'gradient') {
-    const gradPattern = ctx.createLinearGradient(-bodyLen * 0.3, 0, bodyLen * 0.3, 0);
-    gradPattern.addColorStop(0, 'rgba(0,0,0,0)');
-    gradPattern.addColorStop(0.3, species.patternColor);
-    gradPattern.addColorStop(0.7, species.patternColor);
-    gradPattern.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gradPattern;
-    ctx.globalAlpha = baseAlpha * 0.2;
-    ctx.fillRect(-bodyLen * 0.5, bodyHeight * 0.1, bodyLen, bodyHeight * 0.4);
+    // 侧线霓虹带：沿体侧一条发光色带，两端淡出（霓虹灯鱼的标志）
+    const band = ctx.createLinearGradient(bodyLen * 0.45, 0, -bodyLen * 0.45, 0);
+    band.addColorStop(0, hexToRgba(species.patternColor, 0));
+    band.addColorStop(0.25, hexToRgba(species.patternColor, 0.55));
+    band.addColorStop(0.75, hexToRgba(species.patternColor, 0.55));
+    band.addColorStop(1, hexToRgba(species.patternColor, 0));
+    ctx.fillStyle = band;
+    ctx.globalAlpha = baseAlpha;
+    ctx.beginPath();
+    const SAMPLES = 18;
+    for (let i = 0; i <= SAMPLES; i++) {
+      const t = 0.06 + (i / SAMPLES) * 0.88;
+      const x = bodyLen * (0.52 - t);
+      const y = -bodyHeight * 0.14 * bodyHalfHeightAt(t) - bodyHeight * 0.16;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    for (let i = SAMPLES; i >= 0; i--) {
+      const t = 0.06 + (i / SAMPLES) * 0.88;
+      const x = bodyLen * (0.52 - t);
+      const y = -bodyHeight * 0.14 * bodyHalfHeightAt(t) + bodyHeight * 0.20;
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
   }
 
   ctx.restore();

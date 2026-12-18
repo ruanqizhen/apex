@@ -270,14 +270,14 @@ const PREY_SPECIES: FishSpecies[] = [
   {
     // 神仙鱼
     name: '神仙鱼',
-    bodyAspect: 0.8,
+    bodyAspect: 0.72,
     bodyColor: '#d4a0e8',
     bellyColor: '#e8c8f0',
     finColor: '#c080d8',
     finAlpha: 0.65,
-    dorsalFinHeight: 0.6,
-    dorsalFinLength: 0.5,
-    pectoralFinSize: 0.45,
+    dorsalFinHeight: 0.95,
+    dorsalFinLength: 0.75,
+    pectoralFinSize: 0.55,
     tailShape: 'flowing',
     tailSize: 1.0,
     pattern: 'stripes',

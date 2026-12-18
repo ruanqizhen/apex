@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getPlayerStage, getPlayerStageSpecies, getPlayerStageHue, PLAYER_STAGE_NAMES } from './drawPlayerStage';
+import { getPlayerStage, getPlayerStageSpecies, getPlayerStageHue, getPlayerLook, getMorphLevel, PLAYER_STAGE_NAMES } from './drawPlayerStage';
 import { getSpecies } from '../fishSpecies';
 import { EntityType } from '../../engine/types';
 
@@ -60,10 +60,54 @@ describe('getPlayerStageSpecies', () => {
 });
 
 describe('getPlayerStageHue', () => {
-  it('baby fry is pale gold, predator turns orange-red, leviathan returns to deep gold', () => {
-    expect(getPlayerStageHue(2)).toBe(48);
-    expect(getPlayerStageHue(4)).toBe(45);
-    expect(getPlayerStageHue(6)).toBe(30);
-    expect(getPlayerStageHue(8)).toBe(42);
+  it('hue drifts gradually: pale gold fry, orange-red predator, deep gold leviathan', () => {
+    expect(getPlayerStageHue(2)).toBe(46);
+    expect(getPlayerStageHue(5)).toBe(45);
+    expect(getPlayerStageHue(7)).toBe(30);
+    expect(getPlayerStageHue(9)).toBe(42);
+    // 级内插值：相邻整数之间是中间值，不是突变
+    expect(getPlayerStageHue(6.5)).toBe(34);
+  });
+});
+
+describe('continuous morph', () => {
+  it('interpolates look between level keyframes', () => {
+    const at2 = getPlayerLook(2);
+    const at25 = getPlayerLook(2.5);
+    const at3 = getPlayerLook(3);
+    expect(at25.bodyAspect).toBeGreaterThan(at2.bodyAspect);
+    expect(at25.bodyAspect).toBeLessThan(at3.bodyAspect);
+    expect(at25.finScale).toBeGreaterThan(at2.finScale);
+    expect(at25.blush).toBeLessThan(at2.blush);
+  });
+
+  it('every level step changes aspect by a similar small amount', () => {
+    const steps: number[] = [];
+    for (let lvl = 2; lvl < 9; lvl++) {
+      steps.push(getPlayerLook(lvl + 1).bodyAspect - getPlayerLook(lvl).bodyAspect);
+    }
+    for (const step of steps) {
+      expect(step).toBeGreaterThan(0.05);
+      expect(step).toBeLessThan(0.3); // 2-3 级刻意更接近蝌蚪，3->4 稍大一步追回
+    }
+  });
+
+  it('features fade in and out gradually instead of popping', () => {
+    expect(getPlayerLook(2).blush).toBe(1);
+    expect(getPlayerLook(4).blush).toBeGreaterThan(0);
+    expect(getPlayerLook(6).blush).toBe(0);
+    expect(getPlayerLook(5).brow).toBeLessThan(getPlayerLook(7).brow);
+    expect(getPlayerLook(7).crown).toBe(0);
+    expect(getPlayerLook(8).crown).toBeGreaterThan(0);
+    expect(getPlayerLook(9).crown).toBe(1);
+  });
+
+  it('morph level includes within-level mass progress', () => {
+    const player = { evolutionLevel: 1, mass: 183 } as any;
+    expect(getMorphLevel(player)).toBe(1);
+    player.mass = 408;
+    expect(getMorphLevel(player)).toBe(2);
+    player.mass = 295.5;
+    expect(getMorphLevel(player)).toBeCloseTo(1.5);
   });
 });
