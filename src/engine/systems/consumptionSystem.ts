@@ -139,11 +139,19 @@ export function consumptionSystem(
         const gutStacks = player.mutations.find(m => m.id === 'mut_efficient_gut')?.stacks || 0;
         const efficiency = GAME_CONFIG.EAT_EFFICIENCY * (1.0 + 0.1 * gutStacks);
 
+        // 转化率（2026-12-18 后期均衡）：食物大小随玩家等比缩放，
+        // 不压转化率的话质量是指数增长、后期几秒升一级。
+        // 猎物 0.13、竞品 0.07、掠食者 0.25（旧值 0.30/0.15/1.0；
+        // 掠食者旧版全额转化，旧生成的大鱼被玩家长大后反吃，
+        // 一条就涨一倍多，是雪球失控的主因）。浮游生物全额，
+        // 前两级节奏不变。
         let massGain = entity.mass * efficiency;
         if (entity.type === EntityType.Competitor) {
-          massGain *= 0.15;
+          massGain *= 0.07;
         } else if (entity.type === EntityType.Prey) {
-          massGain *= 0.30;
+          massGain *= 0.13;
+        } else if (entity.type === EntityType.Predator) {
+          massGain *= 0.25;
         }
         player.mass += massGain;
 
@@ -188,7 +196,7 @@ export function consumptionSystem(
           (entity.type === EntityType.Predator && entity.radius <= player.radius);
         if (isBigKill && player.evolutionLevel >= 2) {
           const gemRadius = Math.max(4, entity.radius * 0.3);
-          const gemMassValue = entity.mass * 0.3;
+          const gemMassValue = entity.mass * 0.10; // 宝石同为转化的一部分，旧值 0.3 与竞品/掠食者转化一起下调
           const gemEntity = pool.acquireAIEntity();
           const gemId = `gem_${gemIdCounter++}`;
           gemEntity.id = gemId;

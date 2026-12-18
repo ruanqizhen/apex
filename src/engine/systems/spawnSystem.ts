@@ -92,8 +92,14 @@ function resolveSpawnParams(
     } else if (type === EntityType.Predator) {
       const rRatio = GAME_CONFIG.PREDATOR_RADIUS_RATIO_MIN + Math.random() * (GAME_CONFIG.PREDATOR_RADIUS_RATIO_MAX - GAME_CONFIG.PREDATOR_RADIUS_RATIO_MIN);
       radius = player.radius * rRatio;
-      perceptionRadius = radius * Math.min(12.0, 6.0 + player.evolutionLevel * 0.6);
-      const speedScale = Math.min(1.15, 0.5 + player.evolutionLevel * 0.05);
+      // 感知与速度封顶（2026-12-18 后期均衡）：掠食者速度还乘
+      // (半径/初始半径)^0.95 的体型因子，平均体型约玩家 1.7 倍时
+      // 这一项就是 ~1.65 倍；旧 speedScale 涨到 0.9+ 后追击速度达
+      // 玩家 1.7 倍、攻击 2.1 倍，冲刺（1.8 倍）都甩不掉。
+      // 新上限使追击约玩家 1.0（Lvl 2）→1.2 倍（Lvl 8+），
+      // 冲刺能拉开、走位有意义。感知同理从 20 倍玩家半径压到 ~15 倍。
+      perceptionRadius = radius * Math.min(9.0, 5.5 + player.evolutionLevel * 0.35);
+      const speedScale = Math.min(0.70, 0.52 + player.evolutionLevel * 0.022);
       baseSpeed = GAME_CONFIG.BASE_SPEED * (speedScale + Math.random() * 0.15) * Math.pow(radius / playerInitialRadius, 0.95);
     }
   }
@@ -136,9 +142,8 @@ export function spawnSystem(
   const level = player.evolutionLevel;
 
   // 实体上限的实际口径在这里（gameConfig 里没有对应的静态上限）：
-  // Lvl 0/1 刻意压低密度保护新手；Lvl 2 起掠食者 2→16、竞品 8→30
-  // 随等级线性增加，猎物 60→25 递减（后期食物相对体型变小，
-  // 靠吃大鱼长肉）。浮游生物上限读 GAME_CONFIG.MAX_PLANKTON。
+  // Lvl 0/1 刻意压低密度保护新手；Lvl 2 起掠食者 2→11、竞品 8→16
+  // 随等级线性增加，猎物 52→28 递减。浮游生物上限读 GAME_CONFIG.MAX_PLANKTON。
   let dynamicMaxPredators = 0;
   let dynamicMaxPrey = 60;
   let dynamicMaxCompetitors = 5;
@@ -151,9 +156,12 @@ export function spawnSystem(
     dynamicMaxCompetitors = 4;
     dynamicMaxPrey = 12;
   } else {
-    dynamicMaxPredators = Math.min(16, 2 + (level - 2) * 2);
-    dynamicMaxPrey = Math.max(25, 60 - (level - 2) * 3);
-    dynamicMaxCompetitors = Math.min(30, 8 + (level - 2) * 3);
+    // 2026-12-18 后期均衡：旧上限掠食者 16/竞品 30，屏上密度
+    // 随等级涨太多——竞品既是主要食物（涨得快）又挤满画面。
+    // 新上限掠食者 11/竞品 16，猎物下限抬到 28 保证后期不缺小鱼。
+    dynamicMaxPredators = Math.min(11, 2 + Math.round((level - 2) * 1.3));
+    dynamicMaxPrey = Math.max(28, 52 - (level - 2) * 3);
+    dynamicMaxCompetitors = Math.min(16, 8 + Math.floor((level - 2) * 1.5));
   }
   const dynamicMaxPlankton = level === 0 ? 30 : level === 1 ? 40 : GAME_CONFIG.MAX_PLANKTON;
 
