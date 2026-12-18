@@ -28,18 +28,18 @@ export const GAME_CONFIG = {
   FRENZY_EAT_RADIUS_MULTIPLIER: 1.5, // 狂热时吞噬半径 ×1.5
 
   // 实体密度上限。猎物/竞品/掠食者的上限随等级动态变化，公式在
-  // spawnSystem 里（掠食者最高 16、竞品最高 30、猎物 25–60），
+  // spawnSystem 里（掠食者最高 11、竞品最高 16、猎物 28–52），
   // 这里不再放一份没人读的静态上限，免得改了不生效还误导调参。
   MAX_PLANKTON: 60,
 
   // 实体相对玩家的半径范围比例（浮游生物的比例随阶段不同，
   // 写在 spawnSystem 的 resolveSpawnParams 里）
   PREY_RADIUS_RATIO_MIN: 0.15,
-  PREY_RADIUS_RATIO_MAX: 0.50,
+  PREY_RADIUS_RATIO_MAX: 0.42,
   COMPETITOR_RADIUS_RATIO_MIN: 0.70,
   COMPETITOR_RADIUS_RATIO_MAX: 1.05,
   PREDATOR_RADIUS_RATIO_MIN: 1.25,
-  PREDATOR_RADIUS_RATIO_MAX: 2.50,
+  PREDATOR_RADIUS_RATIO_MAX: 2.20,
 
   // Predator 致命判定阈值 (玩家半径 < 猎食者半径 * 0.77 时致命)
   PREDATOR_LETHAL_THRESHOLD: 0.77,
@@ -142,18 +142,19 @@ export const getLevelUpThreshold = (level: number): number => {
   // Lvl 0->1: 100 + 125 * (2/3) = 183 (需吃 83 mass，原 125)
   // Lvl 1->2: 183 + 338 * (2/3) = 408 (需吃 225 mass，原 338)
   // 合计到 Lvl 2 需吃 308 mass，原 463，308/463 ≈ 2/3。
-  // Lvl 3 起阈值保持原公式不变（T(3)=1547、T(4)=4641），
-  // 所以到 Lvl 3 的总时间不变，只是 Lvl 2->3 这一段从 985 变成 1139，
-  // 比原来长约 16%——早期省下的时间没有从后期再扣一遍。
+  // Lvl 3 起见下方倍率公式（2026-12-18 后期均衡调整）。
   if (level === 1) return 183;
   if (level === 2) return 408;
-  // 升级阈值递增公式：T(n) = T(n-1) * (2.0 + 0.25 * n)
-  // Lvl 2->3: 563 * 2.75 = 1547 (需吃 985 mass，按新 T(2) 算是 1139)
-  // Lvl 3->4: 1547 * 3.00 = 4641 (需吃 3094 mass)
-  // 后期越来越需要大量猎食才能升级
-  let threshold = GAME_CONFIG.INITIAL_MASS;
-  for (let i = 1; i <= level; i++) {
-    threshold *= (2.0 + 0.25 * i);
+  // Lvl 3 起按倍率递增：T(n) = T(n-1) * ratio(n)，
+  // ratio 从 4.0 起每级 +0.45、封顶 8.0（4.0/4.45/4.9/5.35/5.8/6.25/6.7/7.15…）。
+  // 旧公式倍率是 3.79（2->3）然后掉回 3.0（3->4）再慢慢爬，
+  // 前期缩短的副作用让倍率曲线不单调；而且食物大小随玩家体型
+  // 等比缩放、密度又高，旧倍率下后期几秒升一级（机器人模拟：
+  // Lvl 3 起每级 5-15 秒，10 分钟能升到 40 级）。新倍率配合
+  // 吞噬转化率下调（consumptionSystem）把后期拉回每级约一分钟。
+  let threshold = 408;
+  for (let i = 3; i <= level; i++) {
+    threshold *= Math.min(8.0, 4.0 + 0.45 * (i - 3));
   }
   return Math.round(threshold);
 };

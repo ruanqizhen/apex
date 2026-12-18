@@ -69,7 +69,13 @@ describe('getLevelUpThreshold', () => {
     expect((getLevelUpThreshold(2) - 100) / 463).toBeCloseTo(2 / 3, 1);
   });
   // Lvl 3 起阈值不变
-  it('T(3) = 1547 (unchanged)', () => expect(getLevelUpThreshold(3)).toBe(1547));
+  it('T(3) = 1632 (408 * 4.0)', () => expect(getLevelUpThreshold(3)).toBe(1632));
+  it('late ratios rise smoothly 4.0 -> 8.0 cap', () => {
+    const ratios: number[] = [];
+    for (let i = 3; i <= 14; i++) ratios.push(getLevelUpThreshold(i) / getLevelUpThreshold(i - 1));
+    for (let i = 1; i < ratios.length; i++) expect(ratios[i]).toBeGreaterThanOrEqual(ratios[i - 1] - 0.01);
+    expect(ratios[ratios.length - 1]).toBeCloseTo(8.0, 1);
+  });
   it('thresholds should be strictly increasing', () => {
     let prev = 0;
     for (let i = 0; i <= 10; i++) {
@@ -174,10 +180,10 @@ describe('getDashMinMass', () => {
     expect(getDashMinMass(0)).toBe(50);
   });
   it('scales with the current level threshold', () => {
-    // T(1)=183, T(2)=408, T(3)=1547
+    // T(1)=183, T(2)=408, T(3)=1632
     expect(getDashMinMass(1)).toBeCloseTo(91.5);
     expect(getDashMinMass(2)).toBe(204);
-    expect(getDashMinMass(3)).toBeCloseTo(773.5);
+    expect(getDashMinMass(3)).toBeCloseTo(816);
   });
   it('never lets a high-level player dash back to tadpole size', () => {
     for (let level = 0; level <= 10; level++) {
