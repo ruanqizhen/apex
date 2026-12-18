@@ -4,8 +4,8 @@ import { BaseEntity, EntityType, Player, AIEntity, WorldState } from '../engine/
 import { getSpecies } from './fishSpecies';
 import { drawPlankton } from './entityParts/drawPlankton';
 import { drawItem, drawGem } from './entityParts/drawItems';
-import { drawTail, drawSecondaryFins, drawDorsalFin, drawPectoralFins } from './entityParts/drawFins';
-import { drawBody, createBodyPath, drawLateralLine, drawScales, drawPattern } from './entityParts/drawBody';
+import { drawTail, drawSecondaryFins, drawDorsalFin, drawAnalAndPelvicFins, drawPectoralFins } from './entityParts/drawFins';
+import { drawBody, createBodyPath, drawLateralLine, drawScales, drawPattern, getBodyDims } from './entityParts/drawBody';
 import {
   drawFreezeOverlay,
   drawStunStars,
@@ -15,7 +15,7 @@ import {
   drawPlayerEffects,
   drawShieldAura,
 } from './entityParts/drawEffects';
-import { drawMouth, drawEye } from './entityParts/drawFeatures';
+import { drawMouth, drawEye, drawGillCover } from './entityParts/drawFeatures';
 import { getPlayerStage, getPlayerStageSpecies, drawPlayerStageFeatures } from './entityParts/drawPlayerStage';
 
 // ──────────────────────────────────────────────
@@ -123,9 +123,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
       // 与主线管线同一套部件：之前这里是简化画法（缺嘴/胸鳍/阶段特征等），
       // 死亡瞬间鱼会 visibly 变样。
       const pSpecies = getPlayerStageSpecies(getSpecies(type, 0), lvl);
-      const aspect = pSpecies.bodyAspect;
-      const bodyLen = radius * aspect;
-      const bodyHeight = radius * (2.0 / (aspect * 0.5 + 0.5)) * 0.5;
+      const { bodyLen, bodyHeight } = getBodyDims(radius, pSpecies.bodyAspect);
       const bodyPath = createBodyPath(bodyLen, bodyHeight, 0, false);
       // 被吸入时张嘴挣扎：吸入中段张得最大
       const deathMouthOpen = Math.sin(t * Math.PI) * 0.8;
@@ -134,6 +132,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
         drawSecondaryFins(ctx, bodyLen, bodyHeight, radius, logicalClockMs);
       }
       drawDorsalFin(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, lvl, false);
+      drawAnalAndPelvicFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, lvl, false);
       drawBody(ctx, pSpecies, bodyLen, bodyHeight, type, player, bodyPath);
       if (player.shieldActive) {
         drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
@@ -143,6 +142,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
         drawLateralLine(ctx, bodyLen, bodyHeight, radius, 0, state.camera.scale);
       }
       drawPattern(ctx, pSpecies, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
+      drawGillCover(ctx, pSpecies, bodyLen, bodyHeight, radius, lvl);
       drawPectoralFins(ctx, pSpecies, bodyLen, bodyHeight, radius, logicalClockMs, 1, lvl, false);
       drawMouth(ctx, pSpecies, bodyLen, bodyHeight, radius, deathMouthOpen, type);
       drawPlayerStageFeatures(ctx, getPlayerStage(lvl), bodyLen, bodyHeight, radius, logicalClockMs, deathMouthOpen);
@@ -302,9 +302,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     }
   }
 
-  const aspect = species.bodyAspect;
-  const bodyLen = radius * aspect * gulpScale * stretch;
-  const bodyHeight = radius * (2.0 / (aspect * 0.5 + 0.5)) * 0.5 * gulpScale * (1 - (stretch - 1) * 0.5);
+  const { bodyLen, bodyHeight } = getBodyDims(radius, species.bodyAspect, gulpScale, stretch);
 
   // shadowBlur 是 Canvas 最贵的绘制状态之一：只给屏上够大的鱼开，
   // 小鱼的辉光在屏上本来也看不出来。
@@ -318,6 +316,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   }
 
   drawDorsalFin(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, lvl, isEntityFrozen);
+  drawAnalAndPelvicFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, lvl, isEntityFrozen);
 
   const isSpearfish = type === EntityType.Predator && speciesIndex === 4;
   const bodyPath = createBodyPath(bodyLen, bodyHeight, bodyWave, isSpearfish);
@@ -335,6 +334,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
   }
 
   drawPattern(ctx, species, bodyLen, bodyHeight, radius, bodyPath, lvl, hashSeed(entity.id));
+  drawGillCover(ctx, species, bodyLen, bodyHeight, radius, lvl);
   drawPectoralFins(ctx, species, bodyLen, bodyHeight, radius, logicalClockMs, speedFactor, lvl, isEntityFrozen);
 
   // 剑鱼平时不画嘴（长吻），但死亡过场里当杀手时要张嘴吞食

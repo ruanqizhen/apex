@@ -8,6 +8,8 @@
 // 体型长短、眼睛大小颜色、尾鳍形状、体色色调，
 // 再叠加每段一个专属特征（腮红 / 怒眉獠牙 / 头冠刺）。
 import { FishSpecies } from '../fishSpecies';
+import { eyePosition } from './drawFeatures';
+import { bodyHalfHeightAt } from './drawBody';
 
 // 0 蝌蚪（Lvl 0-1，走 drawTadpole 专属渲染，这里不改它）
 // 1 鱼宝宝（Lvl 2-3） 2 青年鱼（Lvl 4-5）
@@ -45,7 +47,7 @@ interface StageLook {
 }
 
 const STAGE_LOOKS: Record<Exclude<PlayerStage, 0>, StageLook> = {
-  1: { bodyAspect: 1.15, eyeSize: 0.26, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 0.8, hue: 48 },
+  1: { bodyAspect: 1.15, eyeSize: 0.21, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 0.8, hue: 48 },
   2: { bodyAspect: 1.5, eyeSize: 0.18, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 1.0, hue: 45 },
   3: { bodyAspect: 1.7, eyeSize: 0.16, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.15, hue: 30 },
   4: { bodyAspect: 1.8, eyeSize: 0.15, eyeColor: '#ff5a00', tailShape: 'crescent', tailSize: 1.2, hue: 42 },
@@ -94,10 +96,10 @@ export function drawPlayerStageFeatures(
     ctx.save();
     ctx.fillStyle = 'rgba(255, 120, 140, 0.30)';
     ctx.beginPath();
-    ctx.arc(bodyLen * 0.38, -bodyHeight * 0.42, radius * 0.13, 0, Math.PI * 2);
+    ctx.arc(bodyLen * 0.36, -bodyHeight * 0.05, radius * 0.11, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(bodyLen * 0.38, bodyHeight * 0.42, radius * 0.13, 0, Math.PI * 2);
+    ctx.arc(bodyLen * 0.36, bodyHeight * 0.45, radius * 0.11, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     return;
@@ -105,12 +107,11 @@ export function drawPlayerStageFeatures(
 
   if (stage === 3) {
     // 掠食者怒眉：眼睛上方一条向鼻尖下斜的粗线，凶相主要靠它
-    const eyeX = bodyLen * 0.32;
-    const eyeY = -bodyHeight * 0.08;
+    const { eyeX, eyeY } = eyePosition(bodyLen, bodyHeight);
     const eyeR = radius * 0.16;
     ctx.save();
-    ctx.strokeStyle = 'rgba(60, 10, 0, 0.75)';
-    ctx.lineWidth = Math.max(1.2, radius * 0.06);
+    ctx.strokeStyle = 'rgba(60, 10, 0, 0.9)';
+    ctx.lineWidth = Math.max(1.6, radius * 0.085);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(eyeX - eyeR * 1.1, eyeY - eyeR * 1.25);
@@ -121,7 +122,7 @@ export function drawPlayerStageFeatures(
     // 掠食者獠牙：闭嘴时嘴角也露两颗小尖牙，不用张嘴就知道它咬人；
     // 张嘴时不画，嘴内牙齿已经在 drawMouth 里了
     if (mouthOpen > 0.05) return;
-    const noseX = bodyLen * 0.55;
+    const noseX = bodyLen * 0.52;
     ctx.save();
     ctx.fillStyle = '#f5f5f5';
     ctx.strokeStyle = 'rgba(60, 10, 0, 0.5)';
@@ -153,15 +154,17 @@ export function drawPlayerStageFeatures(
     ctx.fillStyle = '#e8b030';
     ctx.strokeStyle = 'rgba(122, 82, 0, 0.6)';
     ctx.lineWidth = Math.max(0.5, radius * 0.02);
-    const spikeBaseX = [0.42, 0.3, 0.18];
-    const spikeH = [0.42, 0.55, 0.42];
+    const spikeBaseX = [0.40, 0.28, 0.16];
+    const spikeH = [0.72, 0.95, 0.72];
     for (let i = 0; i < 3; i++) {
       const bx = bodyLen * spikeBaseX[i];
+      const baseY = -bodyHalfHeightAt(0.52 - spikeBaseX[i]) * bodyHeight * 0.94;
       const h = bodyHeight * spikeH[i];
-      const w = radius * 0.09;
+      const w = radius * 0.08;
       ctx.beginPath();
-      ctx.moveTo(bx - w, -bodyHeight * 0.72);
-      ctx.quadraticCurveTo(bx, -bodyHeight * 0.72 - h, bx + w, -bodyHeight * 0.72);
+      ctx.moveTo(bx - w, baseY);
+      ctx.quadraticCurveTo(bx - w * 0.2, baseY - h, bx + w * 0.7, baseY - h * 0.92);
+      ctx.quadraticCurveTo(bx + w * 0.5, baseY - h * 0.4, bx + w, baseY);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -169,8 +172,7 @@ export function drawPlayerStageFeatures(
     ctx.restore();
 
     // 利维坦炽目：眼睛周围一圈缓慢脉动的橙红光晕
-    const eyeX = bodyLen * 0.32;
-    const eyeY = -bodyHeight * 0.08;
+    const { eyeX, eyeY } = eyePosition(bodyLen, bodyHeight);
     const eyeR = radius * 0.15;
     const pulse = 0.7 + 0.3 * Math.sin(clockMs * 0.006);
     const glow = ctx.createRadialGradient(eyeX, eyeY, 0, eyeX, eyeY, eyeR * 3.0);
