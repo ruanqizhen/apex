@@ -38,8 +38,8 @@ describe('getPlayerStageSpecies', () => {
   });
 
   it('each later stage gets longer, smaller-eyed and sharper-tailed than the fry', () => {
-    const fry = getPlayerStageSpecies(base, 2);
-    const juvenile = getPlayerStageSpecies(base, 4);
+    const fry = getPlayerStageSpecies(base, 4); // Lvl 2/3 是蝌蚪系外观，4 级起鱼形
+    const juvenile = getPlayerStageSpecies(base, 5);
     const predator = getPlayerStageSpecies(base, 6);
     const leviathan = getPlayerStageSpecies(base, 8);
     expect(juvenile.bodyAspect).toBeGreaterThan(fry.bodyAspect);
@@ -62,7 +62,7 @@ describe('getPlayerStageSpecies', () => {
 describe('getPlayerStageHue', () => {
   it('hue drifts gradually: pale gold fry, orange-red predator, deep gold leviathan', () => {
     expect(getPlayerStageHue(2)).toBe(44.5);
-    expect(getPlayerStageHue(5)).toBe(45);
+    expect(getPlayerStageHue(5)).toBe(46);
     expect(getPlayerStageHue(7)).toBe(30);
     expect(getPlayerStageHue(9)).toBe(42);
     // 级内插值：相邻整数之间是中间值，不是突变
@@ -70,7 +70,7 @@ describe('getPlayerStageHue', () => {
   });
 });
 
-describe('continuous morph', () => {
+describe('per-level look', () => {
   it('interpolates look between level keyframes', () => {
     const at2 = getPlayerLook(2);
     const at25 = getPlayerLook(2.5);
@@ -102,12 +102,12 @@ describe('continuous morph', () => {
     expect(getPlayerLook(9).crown).toBe(1);
   });
 
-  it('morph level includes within-level mass progress', () => {
+  it('appearance changes once per level, no within-level morph', () => {
     const player = { evolutionLevel: 1, mass: 183 } as any;
     expect(getMorphLevel(player)).toBe(1);
-    player.mass = 408;
+    player.mass = 400; // 级内吃再多外观也不变
+    expect(getMorphLevel(player)).toBe(1);
+    player.evolutionLevel = 2;
     expect(getMorphLevel(player)).toBe(2);
-    player.mass = 295.5;
-    expect(getMorphLevel(player)).toBeCloseTo(1.5);
   });
 });

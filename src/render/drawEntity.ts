@@ -118,7 +118,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     const player = entity as Player;
     const lvl = player.evolutionLevel;
     const morphLevel = getMorphLevel(player);
-    if (lvl <= 1) {
+    if (lvl <= 3) {
       drawTadpole(ctx, player, radius, logicalClockMs);
     } else {
       // 与主线管线同一套部件：之前这里是简化画法（缺嘴/胸鳍/阶段特征等），
@@ -212,33 +212,16 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     ctx.globalAlpha = stealthAlpha;
   }
 
-  // 蝌蚪→幼鱼苗交叉淡化：morph 1.65-2.35 之间两套画法叠加淡入淡出，
-  // 不再在 Lvl 2 那一帧整套换画法（圆头橙蝌蚪 -> 小鳞鱼跳变太大）。
-  // 两边参数也已往中间靠（蝌蚪头拉长尾收窄、幼鱼苗圆身大眼膜尾），
-  // 叠加时轮廓接近，不会看成两条鱼重影。
-  const blendRaw = isPlayer ? Math.max(0, Math.min(1, (morphLevel - 1.8) / 0.4)) : 1;
-  const fishBlend = blendRaw * blendRaw * (3 - 2 * blendRaw); // smoothstep
-  if (isPlayer && fishBlend < 1) {
-    ctx.save();
-    ctx.globalAlpha *= 1 - fishBlend;
-    // 蝌蚪整体比幼鱼苗大一圈，淡出时同步缩小、鱼淡入时略放大，
-    // 两边轮廓在中间相遇而不是一大一小重影
-    const tadScale = 1 - 0.22 * fishBlend;
-    ctx.scale(tadScale, tadScale);
+  // Lvl 0-3 蝌蚪系外观（每关一个固定样子）：2 级像原来的 1.3 级、
+  // 3 级像原来的 1.6 级，4 级起才是鱼形。见 drawTadpole 的 toFish 表。
+  if (isPlayer && lvl <= 3) {
     drawTadpole(ctx, player!, radius, logicalClockMs);
     ctx.restore();
-    if (fishBlend <= 0) {
-      ctx.restore();
-      return;
-    }
-    ctx.globalAlpha *= fishBlend;
-    const fishScale = 0.88 + 0.12 * fishBlend;
-    ctx.scale(fishScale, fishScale);
+    return;
   }
-  // 幼鱼苗身体比蝌蚪头小一圈（同半径下体长 1.45r vs 蝌蚪头宽 2.4r），
-  // Lvl 2 时整体放大 1.25 倍、到 Lvl 4 渐回正常，避免升级瞬间视觉缩水
-  if (isPlayer && morphLevel >= 2 && morphLevel < 4) {
-    const earlyScale = 1 + 0.25 * (1 - (morphLevel - 2) / 2);
+  // 幼鱼身体比蝌蚪头小一圈，Lvl 4 放大 1.2 倍、Lvl 5 放大 1.1 倍防缩水
+  if (isPlayer && morphLevel >= 4 && morphLevel <= 5) {
+    const earlyScale = 1 + 0.2 * (1 - (morphLevel - 4) / 2);
     ctx.scale(earlyScale, earlyScale);
   }
 
@@ -438,7 +421,8 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   const phase = logicalClockMs * 0.014;
   // 向鱼过渡的进度：Lvl 1 后半程开始长出鱼的特征（头拉长、尾膜收窄、
   // 背鳍芽、眼睛上移），到 Lvl 2 幼鱼苗时不再是突变
-  const toFish = Math.max(0, Math.min(1, (getMorphLevel(player) - 0.4) / 1.6));
+  const TO_FISH_BY_LEVEL = [0, 0.35, 0.56, 0.75]; // 2 级≈原 1.3 级样子，3 级≈原 1.6 级
+  const toFish = TO_FISH_BY_LEVEL[Math.min(3, Math.max(0, player.evolutionLevel))];
   const breathe = Math.sin(logicalClockMs * 0.004) * 0.04 + 1.0; // 呼吸膨缩
   // 小蝌蚪尾巴振幅也跟速度走：静止时轻摆、游起来摆幅变大。
   // 只缩放振幅不缩放相位频率，避免速度突变时相位跳变。
