@@ -56,6 +56,8 @@ export interface AIEntity extends BaseEntity {
   flockId?: string;           // 鱼群 ID，同群的 Prey 共享同一个 flockId
   gemValue?: number;          // 经验宝石承载的质量值
   ttlUntil?: number;          // 宝石过期时间（逻辑时钟 ms）
+  satiatedUntil?: number | null; // 掠食者吃饱后的饱食期截止时钟，期间不追玩家
+  gulpUntil?: number | null;     // 刚吃完东西的吞咽动画截止时钟（渲染放大）
 }
 
 export interface MutationInstance {

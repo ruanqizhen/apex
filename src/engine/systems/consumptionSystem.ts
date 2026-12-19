@@ -147,9 +147,9 @@ export function consumptionSystem(
         // 前两级节奏不变。
         let massGain = entity.mass * efficiency;
         if (entity.type === EntityType.Competitor) {
-          massGain *= 0.07;
+          massGain *= 0.10; // 生态互吃后竞品更肥也更难抓，转化略升
         } else if (entity.type === EntityType.Prey) {
-          massGain *= 0.13;
+          massGain *= 0.18; // 生态竞争食物，玩家转化略升补偿
         } else if (entity.type === EntityType.Predator) {
           massGain *= 0.25;
         }
@@ -335,5 +335,74 @@ export function consumptionSystem(
 
       SoundManager.playDevoured();
     }
+  }
+  ecosystemEating(state, pool, emitParticle);
+}
+
+// ──────────────────────────────────────────────
+// 生态互吃：竞品吃浮游生物/猎物，掠食者吃猎物/竞品。
+// 世界自己运转，玩家既能趁掠食者吃饱的窗口期行动，
+// 也能等竞品长肥了再吃。克制点：
+// - 前两级不启用（不抢蝌蚪的浮游生物）
+// - 体型封顶：竞品不超过玩家 1.05 倍半径，掠食者不超过 2.2 倍，
+//   不会雪球成无敌巨兽；转化率与玩家吃同类一致
+// - 掠食者吃完进入 5 秒饱食期，期间不追玩家
+// ──────────────────────────────────────────────
+function ecosystemEating(
+  state: WorldState,
+  pool: EntityPool,
+  emitParticle: (p: Omit<ParticleEvent, 'id' | 'createdAt'>) => void
+) {
+  const player = state.player;
+  if (player.evolutionLevel < 2 || state.status !== 'playing') return;
+  const clock = state.logicalClockMs;
+  const eaten: AIEntity[] = [];
+
+  state.entities.forEach((eater) => {
+    if (!eater.isAlive) return;
+    if (eater.type !== EntityType.Competitor && eater.type !== EntityType.Predator) return;
+    if (eater.frozenUntil && eater.frozenUntil > clock) return;
+    // 只结算它正在追的觅食目标，路过顺手吃不算，免得密度被无声清光
+    const targetId = eater.targetEntityId;
+    if (!targetId || targetId === player.id) return;
+    const prey = state.entities.get(targetId);
+    if (!prey || !prey.isAlive || eaten.includes(prey)) return;
+    const dist = Math.hypot(prey.position.x - eater.position.x, prey.position.y - eater.position.y);
+    if (dist >= eater.radius + prey.radius * 0.3) return;
+
+    const gainFactor =
+      prey.type === EntityType.Plankton ? 0.3 :
+      prey.type === EntityType.Prey ? 0.13 : 0.07;
+    const capRadius = player.radius * (eater.type === EntityType.Predator ? 1.9 : 0.95);
+    const capMass = Math.PI * capRadius * capRadius;
+    const oldRadius = eater.radius;
+    eater.mass = Math.min(capMass, eater.mass + prey.mass * gainFactor);
+    eater.radius = Math.sqrt(eater.mass / Math.PI);
+    if (eater.radius > oldRadius && eater.type === EntityType.Competitor) {
+      // 竞品长大略提速；掠食者长大不提速不扩感知，免得越吃越无敌
+      eater.baseSpeed *= Math.pow(eater.radius / oldRadius, 0.5);
+    }
+    eater.gulpUntil = clock + 300;
+    eater.targetEntityId = null;
+    if (eater.type === EntityType.Predator) {
+      eater.satiatedUntil = clock + 6000;
+    }
+    eaten.push(prey);
+
+    const species = getSpecies(prey.type, prey.speciesIndex ?? 0);
+    const { r: colorR, g: colorG, b: colorB } = parseColorToRgb(species.bodyColor);
+    emitParticle({
+      kind: 'eat_burst',
+      position: { ...prey.position },
+      ttlMs: 400,
+      meta: { radius: prey.radius, colorR, colorG, colorB },
+    });
+  });
+
+  for (const prey of eaten) {
+    prey.isAlive = false;
+    state.spatialHash.remove(prey);
+    pool.releaseAIEntity(prey);
+    state.entities.delete(prey.id);
   }
 }

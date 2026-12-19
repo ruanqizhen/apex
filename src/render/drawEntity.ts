@@ -291,6 +291,10 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
       gulpScale = 1.0 + Math.sin(t * Math.PI) * 0.22;
       mouthOpen = Math.pow(Math.sin(t * Math.PI), 0.7) * 1.3;
     }
+  } else if (aiEntity.gulpUntil && logicalClockMs < aiEntity.gulpUntil) {
+    // 生态互吃刚吞完：身体鼓一下，让玩家看得见它吃了东西
+    const t = 1 - (aiEntity.gulpUntil - logicalClockMs) / 300;
+    gulpScale = 1.0 + Math.sin(t * Math.PI) * 0.18;
   } else if (state.status === 'death_animation' && state.deathCinematic?.killerId === entity.id) {
     // 掠食大鱼张嘴吞食我方小鱼的动态计算
     const death = state.deathCinematic;
