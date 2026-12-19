@@ -32,6 +32,25 @@ function giveUpChase(entity: AIEntity, player: WorldState['player'], clock: numb
 // 所以 Kill Cam 慢动作（dt×0.3）对玩家、AI、剑鱼冲撞、逃跑、鱼群
 // 全部生效，不需要在这里逐个缩放。dt 在本系统只用于计时口径
 // （浮游生物换向间隔），不要拿它缩放速度，否则会双重缩放。
+// 生态觅食目标：在感知范围内找最近的、吃得下的猎物。
+// 竞品吃浮游生物/猎物，掠食者吃猎物/竞品；都只吃明显比自己小的。
+function findForageTarget(
+  state: WorldState, entity: AIEntity, preyTypes: EntityType[], maxRatio: number, range: number
+): AIEntity | null {
+  let best: AIEntity | null = null;
+  let bestDist = Infinity;
+  const nearbyIds = state.spatialHash.queryNearby(entity.position, range);
+  for (let i = 0; i < nearbyIds.length; i++) {
+    const other = state.entities.get(nearbyIds[i]);
+    if (!other || !other.isAlive || other.id === entity.id) continue;
+    if (!preyTypes.includes(other.type)) continue;
+    if (other.radius > entity.radius * maxRatio) continue;
+    const d = getDistance(entity.position, other.position);
+    if (d < bestDist) { bestDist = d; best = other; }
+  }
+  return best;
+}
+
 export function aiSystem(state: WorldState, dt: number) {
   const player = state.player;
   const isPlayerAlive = player.isAlive;
@@ -130,11 +149,26 @@ export function aiSystem(state: WorldState, dt: number) {
           entity.aiState = AIState.Wander;
           entity.targetEntityId = null;
         } else {
-          if (entity.aiState !== AIState.Flee && distToPlayer < actualPerception) {
+          // 威胁不只是玩家：附近的竞品/掠食者同样会吃它，躲最近的那个
+          let threatId: string | null = distToPlayer < actualPerception ? player.id : null;
+          let threatDist = threatId ? distToPlayer : Infinity;
+          const nearbyIds = state.spatialHash.queryNearby(entity.position, actualPerception);
+          for (let i = 0; i < nearbyIds.length; i++) {
+            const other = state.entities.get(nearbyIds[i]);
+            if (!other || !other.isAlive) continue;
+            if (other.type !== EntityType.Competitor && other.type !== EntityType.Predator) continue;
+            if (other.radius < entity.radius * 1.2) continue;
+            const d = getDistance(entity.position, other.position);
+            // 只躲贴脸的大鱼或正在追自己的：全感知范围都躲的话
+            // 猎物整天逃窜，玩家根本抓不到（模拟里升级慢了一倍）
+            const targeted = other.targetEntityId === entity.id;
+            if (targeted && d < threatDist) { threatDist = d; threatId = other.id; }
+          }
+          if (entity.aiState !== AIState.Flee && threatId) {
             entity.aiState = AIState.Flee;
-            entity.targetEntityId = player.id;
+            entity.targetEntityId = threatId;
             // Boids 群体逃跑联动
-            if (entity.flockId) {
+            if (entity.flockId && threatId === player.id) {
               const flockMates = flockIndex.get(entity.flockId);
               if (flockMates) {
                 for (const other of flockMates as any[]) {
@@ -145,15 +179,27 @@ export function aiSystem(state: WorldState, dt: number) {
                 }
               }
             }
-          } else if (entity.aiState === AIState.Flee && distToPlayer > 1.5 * actualPerception) {
+          } else if (entity.aiState === AIState.Flee && !threatId && distToPlayer > 1.5 * actualPerception) {
             entity.aiState = AIState.Wander;
             entity.targetEntityId = null;
+          } else if (entity.aiState === AIState.Flee && threatId) {
+            entity.targetEntityId = threatId; // 威胁换人就换逃跑方向
           }
         }
       }
       else if (entity.type === EntityType.Competitor) {
         entity.aiState = AIState.Wander;
-        entity.targetEntityId = null;
+        // 竞品觅食：追浮游生物和猎物长大（封顶在 consumptionSystem）。
+        // 前两级不抢玩家的浮游生物，免得蝌蚪没饭吃。
+        if (player.evolutionLevel >= 2) {
+          const cur = entity.targetEntityId ? state.entities.get(entity.targetEntityId) : null;
+          if (!cur || !cur.isAlive || getDistance(entity.position, cur.position) > actualPerception * 1.5) {
+            const target = findForageTarget(state, entity, [EntityType.Plankton], 0.9, actualPerception * 0.5); // 只吃近处浮游生物，不抢玩家猎物
+            entity.targetEntityId = target ? target.id : null;
+          }
+        } else {
+          entity.targetEntityId = null;
+        }
       }
       else if (entity.type === EntityType.Predator) {
         if (player.evolutionLevel <= 1) {
@@ -173,8 +219,8 @@ export function aiSystem(state: WorldState, dt: number) {
           const attackRange = entity.radius + player.radius * 1.5;
 
           if (entity.aiState === AIState.Idle || entity.aiState === AIState.Wander) {
-            // 冷静期内即使玩家还在感知范围内也不开追
-            if (distToPlayer < actualPerception && clock >= (entity.giveUpUntil ?? 0)) {
+            // 冷静期/饱食期内即使玩家还在感知范围内也不开追
+            if (distToPlayer < actualPerception && clock >= (entity.giveUpUntil ?? 0) && clock >= (entity.satiatedUntil ?? 0)) {
               entity.aiState = AIState.Pursue;
               entity.targetEntityId = player.id;
               entity.chaseStartedAt = clock;
@@ -203,6 +249,16 @@ export function aiSystem(state: WorldState, dt: number) {
               entity.targetEntityId = null;
               entity.chaseStartedAt = null;
             }
+          }
+        }
+        // 没在追玩家时掠食者自己捕食（猎物/竞品），吃饱后有饱食期不追玩家，
+        // 那就是玩家的窗口期。剑鱼冲撞期间不觅食。
+        if (entity.aiState === AIState.Wander && player.evolutionLevel >= 2 && entity.chargePhase !== 'charging' &&
+            (distToPlayer > actualPerception * 1.2 || clock < (entity.satiatedUntil ?? 0) || clock < (entity.giveUpUntil ?? 0))) {
+          const cur = entity.targetEntityId ? state.entities.get(entity.targetEntityId) : null;
+          if (!cur || !cur.isAlive || cur.id === player.id || getDistance(entity.position, cur.position) > actualPerception) {
+            const target = findForageTarget(state, entity, [EntityType.Prey, EntityType.Competitor], 0.8, actualPerception * 0.5);
+            entity.targetEntityId = target ? target.id : null;
           }
         }
       }
@@ -277,7 +333,22 @@ export function aiSystem(state: WorldState, dt: number) {
       }
     }
 
-    if (entity.aiState === AIState.Wander || entity.aiState === AIState.Idle) {
+    // 觅食追击：竞品/掠食者朝觅食目标游（吃在 consumptionSystem 结算）
+    const forageTarget =
+      (entity.type === EntityType.Competitor || entity.type === EntityType.Predator) &&
+      entity.aiState === AIState.Wander && entity.targetEntityId
+        ? state.entities.get(entity.targetEntityId)
+        : null;
+    if (forageTarget && forageTarget.isAlive) {
+      const dir = normalize({
+        x: forageTarget.position.x - entity.position.x,
+        y: forageTarget.position.y - entity.position.y,
+      });
+      const chaseSpeed = entity.baseSpeed * (entity.type === EntityType.Predator ? 0.75 : 0.55);
+      entity.velocity = { x: dir.x * chaseSpeed, y: dir.y * chaseSpeed };
+      entity.facing = Math.atan2(dir.y, dir.x);
+    }
+    else if (entity.aiState === AIState.Wander || entity.aiState === AIState.Idle) {
       const distToTarget = getDistance(entity.position, entity.wanderTarget);
       if (distToTarget < 30 || (entity.wanderTarget.x === 0 && entity.wanderTarget.y === 0)) {
         const angle = Math.random() * Math.PI * 2;
@@ -325,9 +396,13 @@ export function aiSystem(state: WorldState, dt: number) {
       }
     }
     else if (entity.aiState === AIState.Flee) {
+      const threatEntity = entity.targetEntityId && entity.targetEntityId !== player.id
+        ? state.entities.get(entity.targetEntityId)
+        : null;
+      const threatPos = threatEntity && threatEntity.isAlive ? threatEntity.position : player.position;
       const oppositeDir = normalize({
-        x: entity.position.x - player.position.x,
-        y: entity.position.y - player.position.y
+        x: entity.position.x - threatPos.x,
+        y: entity.position.y - threatPos.y
       });
 
       const noiseAngle = (Math.random() - 0.5) * (Math.PI / 3);
