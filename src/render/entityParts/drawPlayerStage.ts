@@ -58,10 +58,10 @@ export interface PlayerLook {
 const LOOK_KEYFRAMES: Record<number, PlayerLook> = {
   2: { bodyAspect: 0.74, eyeSize: 0.265, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.26, finAlpha: 0.32, blush: 1, brow: 0, fang: 0, crown: 0 },
   3: { bodyAspect: 0.92, eyeSize: 0.245, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.16, hue: 46, finScale: 0.42, finAlpha: 0.42, blush: 0.95, brow: 0, fang: 0, crown: 0 },
-  4: { bodyAspect: 1.05, eyeSize: 0.235, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.25, hue: 45.5, finScale: 0.5, finAlpha: 0.45, blush: 0.85, brow: 0, fang: 0, crown: 0 },
-  5: { bodyAspect: 1.28, eyeSize: 0.21, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 1.05, hue: 46, finScale: 0.75, finAlpha: 0.6, blush: 0.45, brow: 0, fang: 0, crown: 0 },
-  6: { bodyAspect: 1.48, eyeSize: 0.175, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 38, finScale: 1.05, finAlpha: 0.75, blush: 0, brow: 0.55, fang: 0.5, crown: 0 },
-  7: { bodyAspect: 1.64, eyeSize: 0.165, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.12, hue: 30, finScale: 1.12, finAlpha: 0.78, blush: 0, brow: 1, fang: 1, crown: 0 },
+  4: { bodyAspect: 0.92, eyeSize: 0.255, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.38, finAlpha: 0.36, blush: 1, brow: 0, fang: 0, crown: 0 },
+  5: { bodyAspect: 1.12, eyeSize: 0.23, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.2, hue: 45.5, finScale: 0.58, finAlpha: 0.5, blush: 0.7, brow: 0, fang: 0, crown: 0 },
+  6: { bodyAspect: 1.34, eyeSize: 0.19, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 40, finScale: 0.9, finAlpha: 0.68, blush: 0.25, brow: 0.35, fang: 0.3, crown: 0 },
+  7: { bodyAspect: 1.56, eyeSize: 0.165, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.12, hue: 30, finScale: 1.12, finAlpha: 0.78, blush: 0, brow: 1, fang: 1, crown: 0 },
   8: { bodyAspect: 1.78, eyeSize: 0.16, eyeColor: '#e83c08', tailShape: 'crescent', tailSize: 1.16, hue: 36, finScale: 1.18, finAlpha: 0.8, blush: 0, brow: 0.5, fang: 0.6, crown: 0.55 },
   9: { bodyAspect: 1.88, eyeSize: 0.155, eyeColor: '#ff5a00', tailShape: 'crescent', tailSize: 1.22, hue: 42, finScale: 1.25, finAlpha: 0.82, blush: 0, brow: 0.25, fang: 0.4, crown: 1 },
 };

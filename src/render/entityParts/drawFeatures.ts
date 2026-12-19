@@ -18,7 +18,7 @@ export function drawGillCover(
   bodyLen: number, bodyHeight: number, radius: number, lvl: number
 ) {
   if (lvl <= 1) return;
-  const gillFade = Math.max(0.05, Math.min(1, (lvl - 2.3) / 1.5)); // 幼鱼苗鳃盖渐显
+  const gillFade = Math.max(0.05, Math.min(1, (lvl - 3.2) / 1.5)); // 幼鱼鳃盖逐关显现，4 级还很淡
   // 鳃盖缘在全长 t≈0.26 处，弧形凸向尾部
   const topT = 0.24;
   const midT = 0.30;

@@ -57,9 +57,11 @@ export function drawBody(
     const hue = getPlayerStageHue(getMorphLevel(player));
     grad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.max(10, light - 18)}%)`);
     grad.addColorStop(0.28, `hsl(${hue}, ${sat}%, ${light}%)`);
-    grad.addColorStop(0.58, `hsl(${hue + 3}, ${Math.min(100, sat + 8)}%, ${Math.min(78, light + 18)}%)`);
-    grad.addColorStop(0.85, `hsl(${hue + 5}, ${Math.min(100, sat + 12)}%, ${Math.min(80, light + 20)}%)`);
-    grad.addColorStop(1, `hsl(${hue + 6}, ${Math.min(100, sat + 10)}%, ${Math.min(84, light + 25)}%)`);
+    // 腹部泛白随等级渐显：4/5 级还保留蝌蚪的饱和橙金，不一步变淡金鱼
+    const bellyFade = Math.max(0.25, Math.min(1, (lvl - 3) / 4));
+    grad.addColorStop(0.58, `hsl(${hue + 3}, ${Math.min(100, sat + 8)}%, ${Math.min(78, light + 18 * bellyFade)}%)`);
+    grad.addColorStop(0.85, `hsl(${hue + 5}, ${Math.min(100, sat + 12)}%, ${Math.min(80, light + 20 * bellyFade)}%)`);
+    grad.addColorStop(1, `hsl(${hue + 6}, ${Math.min(100, sat + 10)}%, ${Math.min(84, light + 25 * bellyFade)}%)`);
   } else {
     // 反荫蔽：背深、腹浅，中间是品种主色——真鱼从上面看融进深水、
     // 从下面看融进水面光，渐变分界在侧线附近而不是正中

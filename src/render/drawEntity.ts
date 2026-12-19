@@ -219,9 +219,9 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     ctx.restore();
     return;
   }
-  // 幼鱼身体比蝌蚪头小一圈，Lvl 4 放大 1.2 倍、Lvl 5 放大 1.1 倍防缩水
-  if (isPlayer && morphLevel >= 4 && morphLevel <= 5) {
-    const earlyScale = 1 + 0.2 * (1 - (morphLevel - 4) / 2);
+  // 幼鱼身体比蝌蚪头小一圈，Lvl 4 放大 1.35 倍、逐关回落防缩水
+  if (isPlayer && morphLevel >= 4 && morphLevel <= 6) {
+    const earlyScale = 1 + 0.35 * (1 - (morphLevel - 4) / 2.5);
     ctx.scale(earlyScale, earlyScale);
   }
 
@@ -340,7 +340,7 @@ export function drawEntity(ctx: CanvasRenderingContext2D, entity: BaseEntity, st
     drawShieldSpines(ctx, bodyLen, bodyHeight, radius);
   }
   // 鳞片：屏上够大的鱼都有淡鳞，Lvl 8+ 玩家仍用原来的黄金龙鳞
-  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8, isPlayer ? Math.max(0.05, Math.min(1, (morphLevel - 2.8) / 1.5)) : 1);
+  drawScales(ctx, bodyLen, bodyHeight, radius, bodyPath, state.camera.scale, isPlayer && morphLevel >= 8, isPlayer ? Math.max(0.05, Math.min(1, (morphLevel - 3.6) / 1.5)) : 1);
   if (morphLevel > 5) {
     ctx.save();
     ctx.globalAlpha *= Math.min(1, morphLevel - 5);
@@ -421,7 +421,7 @@ function drawTadpole(ctx: CanvasRenderingContext2D, player: Player, radius: numb
   const phase = logicalClockMs * 0.014;
   // 向鱼过渡的进度：Lvl 1 后半程开始长出鱼的特征（头拉长、尾膜收窄、
   // 背鳍芽、眼睛上移），到 Lvl 2 幼鱼苗时不再是突变
-  const TO_FISH_BY_LEVEL = [0, 0.35, 0.56, 0.75]; // 2 级≈原 1.3 级样子，3 级≈原 1.6 级
+  const TO_FISH_BY_LEVEL = [0, 0.35, 0.56, 0.88]; // 2 级≈原 1.3 级；3 级再往鱼靠一步，给 3->4 留中间态
   const toFish = TO_FISH_BY_LEVEL[Math.min(3, Math.max(0, player.evolutionLevel))];
   const breathe = Math.sin(logicalClockMs * 0.004) * 0.04 + 1.0; // 呼吸膨缩
   // 小蝌蚪尾巴振幅也跟速度走：静止时轻摆、游起来摆幅变大。
