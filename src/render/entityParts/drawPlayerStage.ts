@@ -1,15 +1,10 @@
-// 玩家形态进化：逐级关键帧 + 级内进度连续变形。
+// 玩家形态进化：每一关一个固定外观，升级时变化一次。
 //
-// 旧版是每两级一个固定外观、到点突变：蝌蚪→鱼宝宝一步天差地别，
-// 后面几段却只是换个颜色，用户反馈过渡太不均匀。
-// 现在每一级一个关键帧（体型/眼睛/尾形/鳍大小/腮红/怒眉/头冠……），
-// 再按当前等级内吃到的质量进度在相邻关键帧之间插值——
-// 鱼在游的过程中就在一点点长大变样，升级过场只是里程碑，不再是变身。
-// 蝌蚪段（Lvl 0-1）走 drawTadpole，它也按 morphLevel 提前长出鱼的特征
-// （头拉长、尾膜收窄、背鳍芽），和 Lvl 2 的幼鱼苗接上。
+// 作者 2026-12-18 定版：不要级内连续变形；Lvl 2/3 外观做成
+// 原连续变形里 1.3/1.6 级的样子（蝌蚪系：拉长的橙头+半透明膜尾），
+// Lvl 4 起鱼形逐级长大（关键帧表），Lvl 0-3 走 drawTadpole。
 import { FishSpecies } from '../fishSpecies';
 import { Player } from '../../engine/types';
-import { GAME_CONFIG, getLevelUpThreshold } from '../../config/gameConfig';
 import { eyePosition } from './drawFeatures';
 import { bodyHalfHeightAt } from './drawBody';
 
@@ -33,16 +28,11 @@ export const PLAYER_STAGE_NAMES = [
   '利维坦',
 ] as const;
 
-// 连续变形等级：整数等级 + 本级内质量进度（0..1）。
-// 冲刺掉质量时进度回退、形态略缩，是自然的，不做单调锁定。
+// 外观等级：每一关一个固定外观，升级时变化一次（作者 2026-12-18
+// 明确：不要级内连续变形，2/3 级外观做成原来 1.3/1.6 级的样子即可）。
+// 函数名保留 getMorphLevel，各渲染部件仍按这个等级取关键帧/渐显强度。
 export function getMorphLevel(player: Player): number {
-  const lvl = player.evolutionLevel;
-  const prev = lvl <= 0 ? GAME_CONFIG.INITIAL_MASS : getLevelUpThreshold(lvl);
-  const next = getLevelUpThreshold(lvl + 1);
-  const progress = next > prev
-    ? Math.max(0, Math.min(1, (player.mass - prev) / (next - prev)))
-    : 0;
-  return lvl + progress;
+  return player.evolutionLevel;
 }
 
 export interface PlayerLook {
@@ -66,13 +56,13 @@ export interface PlayerLook {
 // 蝌蚪→幼鱼苗（Lvl 2）是圆身大眼半透明扇尾的过渡形态，
 // 不再一步变成完整小鱼；后面每级也都有看得见的变化。
 const LOOK_KEYFRAMES: Record<number, PlayerLook> = {
-  2: { bodyAspect: 0.82, eyeSize: 0.25, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.3, hue: 46, finScale: 0.32, finAlpha: 0.36, blush: 1, brow: 0, fang: 0, crown: 0 },
-  3: { bodyAspect: 0.98, eyeSize: 0.235, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.08, hue: 47, finScale: 0.48, finAlpha: 0.46, blush: 0.95, brow: 0, fang: 0, crown: 0 },
-  4: { bodyAspect: 1.24, eyeSize: 0.205, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 0.98, hue: 47.5, finScale: 0.72, finAlpha: 0.6, blush: 0.6, brow: 0, fang: 0, crown: 0 },
-  5: { bodyAspect: 1.46, eyeSize: 0.185, eyeColor: '#dd9900', tailShape: 'crescent', tailSize: 1.0, hue: 45, finScale: 0.95, finAlpha: 0.72, blush: 0.15, brow: 0.1, fang: 0, crown: 0 },
-  6: { bodyAspect: 1.58, eyeSize: 0.175, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 38, finScale: 1.05, finAlpha: 0.75, blush: 0, brow: 0.55, fang: 0.5, crown: 0 },
-  7: { bodyAspect: 1.70, eyeSize: 0.165, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.12, hue: 30, finScale: 1.12, finAlpha: 0.78, blush: 0, brow: 1, fang: 1, crown: 0 },
-  8: { bodyAspect: 1.80, eyeSize: 0.16, eyeColor: '#e83c08', tailShape: 'crescent', tailSize: 1.16, hue: 36, finScale: 1.18, finAlpha: 0.8, blush: 0, brow: 0.5, fang: 0.6, crown: 0.55 },
+  2: { bodyAspect: 0.74, eyeSize: 0.265, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.26, finAlpha: 0.32, blush: 1, brow: 0, fang: 0, crown: 0 },
+  3: { bodyAspect: 0.84, eyeSize: 0.245, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.16, hue: 46, finScale: 0.42, finAlpha: 0.42, blush: 0.95, brow: 0, fang: 0, crown: 0 },
+  4: { bodyAspect: 0.92, eyeSize: 0.255, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.38, finAlpha: 0.36, blush: 1, brow: 0, fang: 0, crown: 0 },
+  5: { bodyAspect: 1.12, eyeSize: 0.23, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.2, hue: 45.5, finScale: 0.58, finAlpha: 0.5, blush: 0.7, brow: 0, fang: 0, crown: 0 },
+  6: { bodyAspect: 1.34, eyeSize: 0.19, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 40, finScale: 0.9, finAlpha: 0.68, blush: 0.25, brow: 0.35, fang: 0.3, crown: 0 },
+  7: { bodyAspect: 1.56, eyeSize: 0.165, eyeColor: '#c22e1f', tailShape: 'forked', tailSize: 1.12, hue: 30, finScale: 1.12, finAlpha: 0.78, blush: 0, brow: 1, fang: 1, crown: 0 },
+  8: { bodyAspect: 1.78, eyeSize: 0.16, eyeColor: '#e83c08', tailShape: 'crescent', tailSize: 1.16, hue: 36, finScale: 1.18, finAlpha: 0.8, blush: 0, brow: 0.5, fang: 0.6, crown: 0.55 },
   9: { bodyAspect: 1.88, eyeSize: 0.155, eyeColor: '#ff5a00', tailShape: 'crescent', tailSize: 1.22, hue: 42, finScale: 1.25, finAlpha: 0.82, blush: 0, brow: 0.25, fang: 0.4, crown: 1 },
 };
 
