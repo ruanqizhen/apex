@@ -57,7 +57,7 @@ export interface PlayerLook {
 // 不再一步变成完整小鱼；后面每级也都有看得见的变化。
 const LOOK_KEYFRAMES: Record<number, PlayerLook> = {
   2: { bodyAspect: 0.74, eyeSize: 0.265, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.26, finAlpha: 0.32, blush: 1, brow: 0, fang: 0, crown: 0 },
-  3: { bodyAspect: 0.92, eyeSize: 0.245, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.16, hue: 46, finScale: 0.42, finAlpha: 0.42, blush: 0.95, brow: 0, fang: 0, crown: 0 },
+  3: { bodyAspect: 0.84, eyeSize: 0.245, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.16, hue: 46, finScale: 0.42, finAlpha: 0.42, blush: 0.95, brow: 0, fang: 0, crown: 0 },
   4: { bodyAspect: 0.92, eyeSize: 0.255, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.4, hue: 44.5, finScale: 0.38, finAlpha: 0.36, blush: 1, brow: 0, fang: 0, crown: 0 },
   5: { bodyAspect: 1.12, eyeSize: 0.23, eyeColor: '#dd9900', tailShape: 'fan', tailSize: 1.2, hue: 45.5, finScale: 0.58, finAlpha: 0.5, blush: 0.7, brow: 0, fang: 0, crown: 0 },
   6: { bodyAspect: 1.34, eyeSize: 0.19, eyeColor: '#d84a1a', tailShape: 'forked', tailSize: 1.05, hue: 40, finScale: 0.9, finAlpha: 0.68, blush: 0.25, brow: 0.35, fang: 0.3, crown: 0 },
