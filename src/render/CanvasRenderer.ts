@@ -192,13 +192,16 @@ export const CanvasRenderer = {
 
       // 绘制流线粒子（动态偏移产生流动感）
       ctx.globalAlpha = alpha;
-      const lineCount = Math.floor(current.length / 20);
+      // 流带长度是玩家半径的 12-28 倍，半径指数增长后 length/20 可达上万条线
+      // 每帧 stroke——10 关后卡顿的真根源。封顶 120 条，分布仍铺满流带。
+      const lineCount = Math.min(120, Math.floor(current.length / 20));
       const timeOffset = (clock * current.speed * 0.005) % (current.length * 0.8);
       for (let i = 0; i < lineCount; i++) {
         const baseX = -halfLen + (i / lineCount) * current.length;
         const x = ((baseX + timeOffset + halfLen) % current.length) - halfLen;
         const ySpread = (Math.sin(i * 2.7 + clock * 0.001) * 0.6) * halfWid;
-        const lineLen = 8 + Math.sin(i * 1.3) * 4;
+        // 线长按屏上约 12px 放大，早期（cameraScale 大）保持原样
+        const lineLen = Math.max(8 + Math.sin(i * 1.3) * 4, 12 / cameraScale);
 
         ctx.strokeStyle = `rgba(180, 230, 255, ${0.5 + Math.sin(i * 1.7 + clock * 0.002) * 0.3})`;
         ctx.lineWidth = 1.5 / cameraScale;
