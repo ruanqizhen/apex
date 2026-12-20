@@ -205,6 +205,8 @@ export function spawnSystem(
     entity.targetEntityId = null;
     entity.chaseStartedAt = undefined;
     entity.giveUpUntil = undefined;
+    entity.satiatedUntil = undefined;
+    entity.gulpUntil = undefined;
     entity.speciesIndex = Math.floor(Math.random() * (SPECIES_COUNT_MAP[type] || 1));
     entity.flockId = undefined;
     entity.gemValue = undefined;
@@ -265,6 +267,8 @@ export function spawnSystem(
       entity.targetEntityId = null;
       entity.chaseStartedAt = undefined;
       entity.giveUpUntil = undefined;
+    entity.satiatedUntil = undefined;
+    entity.gulpUntil = undefined;
       entity.speciesIndex = sharedSpeciesIndex;
       entity.flockId = flockId;
       entity.itemType = undefined;
@@ -290,7 +294,7 @@ export function spawnSystem(
   }
 
   if (preyCount < dynamicMaxPrey) {
-    const batchSize = Math.min(dynamicMaxPrey - preyCount, 5);
+    const batchSize = Math.min(dynamicMaxPrey - preyCount, 7); // 生态互吃消耗猎物，补充加快
     for (let i = 0; i < batchSize; i++) {
       // 先定实际群大小再判断上限：之前守卫写死 +4，群大小可达 5，
       // 能超上限 1 条。

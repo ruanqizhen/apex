@@ -61,6 +61,8 @@ export class EntityPool {
     entity.frozenUntil = null;
     entity.chaseStartedAt = undefined;
     entity.giveUpUntil = undefined;
+    entity.satiatedUntil = undefined;
+    entity.gulpUntil = undefined;
     entity.chargeTimer = undefined;
     entity.chargePhase = undefined;
     entity.chargeTarget = undefined;
