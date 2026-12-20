@@ -98,6 +98,9 @@ export function collisionSystem(state: WorldState) {
       if (checkedPairs.has(pairKey)) continue;
       checkedPairs.add(pairKey);
 
+      // 生态捕食中的一对不做弹性碰撞：碰撞会把猎物恰好推到相切距离，
+      // 吞食判定（dist < reach）永远不成立，大鱼贴在小鱼后面就是吃不掉
+      if (A.targetEntityId === B.id || B.targetEntityId === A.id) continue;
       const eitherIsCompetitor = A.type === EntityType.Competitor || B.type === EntityType.Competitor;
       const sizeRatio = A.radius / B.radius;
       const cannotEatEachOther = sizeRatio >= 0.8 && sizeRatio <= 1.25;
