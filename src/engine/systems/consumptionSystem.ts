@@ -368,7 +368,7 @@ function ecosystemEating(
     const prey = state.entities.get(targetId);
     if (!prey || !prey.isAlive || eaten.includes(prey)) return;
     const dist = Math.hypot(prey.position.x - eater.position.x, prey.position.y - eater.position.y);
-    if (dist >= eater.radius + prey.radius * 0.3) return;
+    if (dist >= eater.radius + prey.radius * 0.55) return; // 嘴在身体前端，够到就算咬住
 
     const gainFactor =
       prey.type === EntityType.Plankton ? 0.3 :
