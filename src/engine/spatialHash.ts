@@ -79,11 +79,25 @@ export class SpatialHashGridImpl implements SpatialHashGrid {
     const minY = Math.floor((position.y - radius) / this.cellSize);
     const maxY = Math.floor((position.y + radius) / this.cellSize);
 
-    // We query the bounding box overlapping cells
+    // 查询半径随玩家体型指数增长（Lvl 10 玩家半径上万，cellSize 固定 22），
+    // 包围盒格子数可达上千万——逐格扫空地是后期卡顿的根源。
+    // 格子数远多于已占格子时，改遍历已占格子（实体总数封顶 ~150）按坐标过滤。
+    const boxCells = (maxX - minX + 1) * (maxY - minY + 1);
+    if (boxCells > this.cells.size * 4) {
+      for (const [key, cell] of this.cells) {
+        const comma = key.indexOf(',');
+        const cx = Number(key.slice(0, comma));
+        if (cx < minX || cx > maxX) continue;
+        const cy = Number(key.slice(comma + 1));
+        if (cy < minY || cy > maxY) continue;
+        for (const id of cell) results.push(id);
+      }
+      return results;
+    }
+
     for (let cx = minX; cx <= maxX; cx++) {
       for (let cy = minY; cy <= maxY; cy++) {
-        const key = `${cx},${cy}`;
-        const cell = this.cells.get(key);
+        const cell = this.cells.get(`${cx},${cy}`);
         if (cell) {
           for (const id of cell) {
             results.push(id);
