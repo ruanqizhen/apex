@@ -93,6 +93,19 @@ describe('SpatialHashGridImpl', () => {
     expect(grid.queryNearby({ x: 500, y: 500 }, 50)).toEqual(['a']);
   });
 
+  it('huge radius query (late game) returns only in-box entities, fast', () => {
+    // Lvl 10+ 查询半径上万、cellSize 20：包围盒上千万格，
+    // 不能逐格扫空地（后期卡顿根源），改遍历已占格子
+    grid.insert(makeEntity('near', 1000, -2000));
+    grid.insert(makeEntity('far', 100000, 100000));
+    const t0 = performance.now();
+    const found = grid.queryNearby({ x: 0, y: 0 }, 50000);
+    const elapsed = performance.now() - t0;
+    expect(found).toContain('near');
+    expect(found).not.toContain('far');
+    expect(elapsed).toBeLessThan(50);
+  });
+
   it('should clear all', () => {
     grid.insert(makeEntity('a', 0, 0));
     grid.insert(makeEntity('b', 10, 10));
